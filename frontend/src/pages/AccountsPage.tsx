@@ -1,12 +1,7 @@
 import { Info, Landmark, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  type Account,
-  type AccountType,
-  useAccounts,
-  useUpdateAccount,
-} from '@/api/accounts'
+import { type Account, useAccounts, useUpdateAccount } from '@/api/accounts'
 import { AccountGroup } from '@/components/accounts/AccountGroup'
 import { AddAccountDialog } from '@/components/accounts/AddAccountDialog'
 import { NetWorthCard } from '@/components/accounts/NetWorthCard'
@@ -20,6 +15,7 @@ import {
   accountTotals,
   accountTypeIcons,
   assetTypes,
+  type ChosenAccountType,
   isLiability,
 } from '@/lib/accounts'
 import { formatDate } from '@/lib/dates'
@@ -32,8 +28,8 @@ export function AccountsPage() {
   const [adding, setAdding] = useState(false)
   // There are two Add account buttons: the header's, and the empty state's.
   const [addOpener, setAddOpener] = useState<HTMLElement | null>(null)
-  const [addType, setAddType] = useState<AccountType | undefined>()
-  const add = (opener: HTMLElement | null, type?: AccountType) => {
+  const [addType, setAddType] = useState<ChosenAccountType | undefined>()
+  const add = (opener: HTMLElement | null, type?: ChosenAccountType) => {
     setAddOpener(opener)
     setAddType(type)
     setAdding(true)

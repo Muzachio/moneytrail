@@ -4,11 +4,7 @@ import { useId } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
-import {
-  type AccountType,
-  type NewAccount,
-  useCreateAccount,
-} from '@/api/accounts'
+import { type NewAccount, useCreateAccount } from '@/api/accounts'
 import { FormError } from '@/components/FormError'
 import { MoneyInput } from '@/components/MoneyInput'
 import { Button } from '@/components/ui/button'
@@ -33,7 +29,12 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group'
-import { accountTypes, CURRENCY, isLiability } from '@/lib/accounts'
+import {
+  accountTypes,
+  type ChosenAccountType,
+  CURRENCY,
+  isLiability,
+} from '@/lib/accounts'
 import { returnFocus } from '@/lib/focus'
 import { apiErrorMessage, moneyInputMessage, nameSchema } from '@/lib/forms'
 import { parseMoneyInput } from '@/lib/money'
@@ -48,7 +49,7 @@ export function AddAccountDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
   /** The type picked at first: checking, unless opened from a category's hint (#128). */
-  initialType?: AccountType
+  initialType?: ChosenAccountType
   /** The button that opened the dialog, which gets the focus back when it closes. */
   returnFocusTo?: HTMLElement | null
 }) {
@@ -118,7 +119,7 @@ function AddAccountForm({
   initialType = 'CHECKING',
   onAdded,
 }: {
-  initialType?: AccountType
+  initialType?: ChosenAccountType
   onAdded: () => void
 }) {
   const { t } = useTranslation()
