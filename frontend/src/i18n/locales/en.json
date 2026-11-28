@@ -292,6 +292,14 @@
     "add": "Add category",
     "renameTitle": "Rename category",
     "editTitle": "Edit category",
+    "accountHint": {
+      "SAVINGS": "Money you save is still yours. Put it in a savings account with a transfer, and it won't count as spending.",
+      "INVESTMENT": "Money you invest is still yours. Put it in an investment account with a transfer, and it won't count as spending.",
+      "add": {
+        "SAVINGS": "Add a savings account",
+        "INVESTMENT": "Add an investment account"
+      }
+    },
     "icon": "Icon",
     "icons": {
       "house": "House",

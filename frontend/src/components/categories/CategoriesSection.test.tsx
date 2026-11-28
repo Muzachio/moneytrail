@@ -242,6 +242,106 @@ describe('CategoriesSection', () => {
     expect(within(dialog).queryByRole('radio')).toBeNull()
   })
 
+  describe('a name that means saving or investing (#128)', () => {
+    async function newExpenseCategory(name: string) {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'New expense category' }),
+      )
+      const dialog = await screen.findByRole('dialog', {
+        name: 'New expense category',
+      })
+      fireEvent.change(within(dialog).getByLabelText('Name'), {
+        target: { value: name },
+      })
+      return dialog
+    }
+
+    it('suggests an investment account, which opens with its type picked', async () => {
+      const { post } = await renderCategories()
+
+      const dialog = await newExpenseCategory('Investimentos')
+      expect(within(dialog).getByRole('note')).toHaveTextContent(
+        'Money you invest is still yours.',
+      )
+      fireEvent.click(
+        within(dialog).getByRole('button', {
+          name: 'Add an investment account',
+        }),
+      )
+
+      const add = await screen.findByRole('dialog', { name: 'Add account' })
+      expect(
+        within(add).getByRole('radio', { name: 'Investments' }),
+      ).toBeChecked()
+      expect(post).not.toHaveBeenCalled()
+    })
+
+    it('suggests a savings account for a saving name', async () => {
+      await renderCategories()
+
+      const dialog = await newExpenseCategory(' poupanca ')
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Add a savings account' }),
+      )
+
+      const add = await screen.findByRole('dialog', { name: 'Add account' })
+      expect(within(add).getByRole('radio', { name: 'Savings' })).toBeChecked()
+    })
+
+    it('still saves the category when the person goes on', async () => {
+      const { post } = await renderCategories()
+
+      const dialog = await newExpenseCategory('PPR')
+      expect(within(dialog).getByRole('note')).toBeInTheDocument()
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Add category' }),
+      )
+
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(post).toHaveBeenCalledExactlyOnceWith('/v1/categories', {
+        body: { kind: 'EXPENSE', name: 'PPR', icon: 'tag' },
+      })
+    })
+
+    it('says nothing for a name that only contains one of the words', async () => {
+      await renderCategories()
+
+      const dialog = await newExpenseCategory('Comissões de investimento')
+      expect(within(dialog).queryByRole('note')).toBeNull()
+    })
+
+    it('says nothing for an income category', async () => {
+      await renderCategories()
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'New income category' }),
+      )
+      const dialog = await screen.findByRole('dialog', {
+        name: 'New income category',
+      })
+      fireEvent.change(within(dialog).getByLabelText('Name'), {
+        target: { value: 'Investimentos' },
+      })
+      expect(within(dialog).queryByRole('note')).toBeNull()
+    })
+
+    it('suggests it when an expense category is renamed to such a name', async () => {
+      await renderCategories()
+
+      await chooseFromMenu('More actions for Pets', /Edit/)
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Edit category',
+      })
+      expect(within(dialog).queryByRole('note')).toBeNull()
+      fireEvent.change(within(dialog).getByLabelText('Name'), {
+        target: { value: 'Savings' },
+      })
+      expect(within(dialog).getByRole('note')).toHaveTextContent(
+        'Money you save is still yours.',
+      )
+    })
+  })
+
   it('adds a category of the kind chosen', async () => {
     const { post } = await renderCategories()
 

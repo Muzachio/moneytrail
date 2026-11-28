@@ -293,6 +293,14 @@
     "add": "Adicionar categoria",
     "renameTitle": "Mudar o nome da categoria",
     "editTitle": "Editar categoria",
+    "accountHint": {
+      "SAVINGS": "O dinheiro que poupas continua a ser teu. Põe-no numa conta poupança com uma transferência e não conta como gasto.",
+      "INVESTMENT": "O dinheiro que investes continua a ser teu. Põe-no numa conta de investimentos com uma transferência e não conta como gasto.",
+      "add": {
+        "SAVINGS": "Criar conta poupança",
+        "INVESTMENT": "Criar conta de investimentos"
+      }
+    },
     "icon": "Ícone",
     "icons": {
       "house": "Casa",

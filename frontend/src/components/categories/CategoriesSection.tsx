@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import { Plus } from 'lucide-react'
+import { Info, Plus } from 'lucide-react'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -23,7 +23,12 @@ import {
   isDefaultCategory,
   naming,
 } from '@/lib/categories'
+import { accountTypeIcons } from '@/lib/accounts'
 import { apiErrorMessage } from '@/lib/forms'
+import {
+  accountTypeForCategoryName,
+  type SavingAccountType,
+} from '@/lib/savingWords'
 
 const kinds = ['EXPENSE', 'INCOME'] as const satisfies readonly CategoryKind[]
 
@@ -37,7 +42,18 @@ type Editing = { opener: HTMLElement | null } & (
  * Adding, renaming, archiving and restoring categories. The design canvas has no screen for them,
  * so they sit below the accounts, in the same style.
  */
-export function CategoriesSection() {
+export function CategoriesSection({
+  onAddAccount,
+}: {
+  /**
+   * Opens the add-account dialog with this type picked, from the hint shown when an expense
+   * category is named like saving or investing (#128).
+   */
+  onAddAccount: (
+    type: SavingAccountType,
+    returnFocusTo: HTMLElement | null,
+  ) => void
+}) {
   const { t } = useTranslation()
   const titleId = useId()
   const categories = useCategories()
@@ -164,6 +180,25 @@ export function CategoriesSection() {
   const editsIcon =
     dialog?.action === 'add' ||
     (dialog?.action === 'rename' && !isDefaultCategory(dialog.category))
+  const kind = dialog?.action === 'rename' ? dialog.category.kind : dialog?.kind
+  // Interest and dividends are income: only an expense category can hide money the person kept.
+  const nameHint =
+    kind === 'EXPENSE'
+      ? (name: string) => {
+          const type = accountTypeForCategoryName(name)
+          return (
+            type && (
+              <AccountHint
+                type={type}
+                onAddAccount={() => {
+                  setEditing(null)
+                  onAddAccount(type, dialog?.opener ?? null)
+                }}
+              />
+            )
+          )
+        }
+      : undefined
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">
       <div>
@@ -216,9 +251,46 @@ export function CategoriesSection() {
             ? dialog.category.kind
             : (dialog?.kind ?? 'EXPENSE'),
         )}
+        nameHint={nameHint}
         returnFocusTo={dialog?.opener}
       />
     </section>
+  )
+}
+
+/**
+ * Saving or investing is not spending: the money is still the person's. A hint, never a block, since
+ * a name cannot tell the intent for sure.
+ */
+function AccountHint({
+  type,
+  onAddAccount,
+}: {
+  type: SavingAccountType
+  onAddAccount: () => void
+}) {
+  const { t } = useTranslation()
+  const Icon = accountTypeIcons[type]
+  return (
+    <div
+      role="note"
+      className="mt-1 flex flex-col gap-2.5 rounded-lg bg-muted/60 px-3 py-2.5 text-[13px]"
+    >
+      <p className="flex items-start gap-2">
+        <Info aria-hidden className="mt-0.5 size-4 flex-none" />
+        {t(`categories.accountHint.${type}`)}
+      </p>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="self-start"
+        onClick={onAddAccount}
+      >
+        <Icon aria-hidden />
+        {t(`categories.accountHint.add.${type}`)}
+      </Button>
+    </div>
   )
 }
 
