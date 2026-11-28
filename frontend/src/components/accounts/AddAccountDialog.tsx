@@ -29,7 +29,12 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group'
-import { accountTypes, CURRENCY, isLiability } from '@/lib/accounts'
+import {
+  accountTypes,
+  type ChosenAccountType,
+  CURRENCY,
+  isLiability,
+} from '@/lib/accounts'
 import { returnFocus } from '@/lib/focus'
 import { apiErrorMessage, moneyInputMessage, nameSchema } from '@/lib/forms'
 import { parseMoneyInput } from '@/lib/money'
@@ -38,10 +43,13 @@ import { parseMoneyInput } from '@/lib/money'
 export function AddAccountDialog({
   open,
   onOpenChange,
+  initialType,
   returnFocusTo,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The type picked at first: checking, unless opened from a category's hint (#128). */
+  initialType?: ChosenAccountType
   /** The button that opened the dialog, which gets the focus back when it closes. */
   returnFocusTo?: HTMLElement | null
 }) {
@@ -59,7 +67,10 @@ export function AddAccountDialog({
           </DialogTitle>
         </DialogHeader>
         {/* Inside the content, so each opening starts a new form and a new Idempotency-Key. */}
-        <AddAccountForm onAdded={() => onOpenChange(false)} />
+        <AddAccountForm
+          initialType={initialType}
+          onAdded={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   )
@@ -104,7 +115,13 @@ function newAccount({ name, type, balance }: AddAccountValues): NewAccount {
   return account
 }
 
-function AddAccountForm({ onAdded }: { onAdded: () => void }) {
+function AddAccountForm({
+  initialType = 'CHECKING',
+  onAdded,
+}: {
+  initialType?: ChosenAccountType
+  onAdded: () => void
+}) {
   const { t } = useTranslation()
   const createAccount = useCreateAccount()
   const ids = {
@@ -121,7 +138,7 @@ function AddAccountForm({ onAdded }: { onAdded: () => void }) {
     AddAccountValues
   >({
     resolver: zodResolver(addAccountSchema),
-    defaultValues: { name: '', type: 'CHECKING', balance: '' },
+    defaultValues: { name: '', type: initialType, balance: '' },
   })
   const owes = isLiability(useWatch({ control: form.control, name: 'type' }))
 

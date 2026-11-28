@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useId } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { type ReactNode, useId } from 'react'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import type { CategoryIcon } from '@/api/categories'
@@ -56,6 +56,11 @@ type NameDialogProps = {
    * at the field. Other errors are shown for the whole form.
    */
   nameError?: (error: unknown) => string | undefined
+  /**
+   * Advice about the name as it is typed, shown under the field; it never stops the dialog from
+   * saving (#128).
+   */
+  nameHint?: (name: string) => ReactNode
   /** The button that opened the dialog, which gets the focus back when it closes. */
   returnFocusTo?: HTMLElement | null
 }
@@ -105,6 +110,7 @@ function NameForm({
   placeholder,
   onSave,
   nameError,
+  nameHint,
   onSaved,
 }: Omit<NameDialogProps, 'open' | 'onOpenChange' | 'title'> & {
   onSaved: () => void
@@ -116,6 +122,8 @@ function NameForm({
     resolver: zodResolver(nameFormSchema),
     defaultValues: { name: initialName, icon: initialIcon, type: initialType },
   })
+  const typedName = useWatch({ control: form.control, name: 'name' })
+  const hint = nameHint?.(typedName)
 
   const submit = form.handleSubmit(async ({ name, icon, type }) => {
     // Saving a name that did not change would still turn a default category's translated name
@@ -159,6 +167,7 @@ function NameForm({
               className="h-10"
             />
             <FieldError id={errorId} errors={[fieldState.error]} />
+            {hint}
           </Field>
         )}
       />

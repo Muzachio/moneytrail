@@ -15,6 +15,7 @@ import {
   accountTotals,
   accountTypeIcons,
   assetTypes,
+  type ChosenAccountType,
   isLiability,
 } from '@/lib/accounts'
 import { formatDate } from '@/lib/dates'
@@ -27,8 +28,10 @@ export function AccountsPage() {
   const [adding, setAdding] = useState(false)
   // There are two Add account buttons: the header's, and the empty state's.
   const [addOpener, setAddOpener] = useState<HTMLElement | null>(null)
-  const add = (opener: HTMLElement) => {
+  const [addType, setAddType] = useState<ChosenAccountType | undefined>()
+  const add = (opener: HTMLElement | null, type?: ChosenAccountType) => {
     setAddOpener(opener)
+    setAddType(type)
     setAdding(true)
   }
 
@@ -53,10 +56,11 @@ export function AccountsPage() {
         </div>
         <Accounts onAdd={add} />
       </section>
-      <CategoriesSection />
+      <CategoriesSection onAddAccount={(type, opener) => add(opener, type)} />
       <AddAccountDialog
         open={adding}
         onOpenChange={setAdding}
+        initialType={addType}
         returnFocusTo={addOpener}
       />
     </div>
