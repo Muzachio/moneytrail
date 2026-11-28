@@ -152,6 +152,8 @@ function DetailContent({
 
       {current && transaction.group !== undefined ? (
         <GroupShareActions
+          // A change is a new version with its own id, which needs a new key and a fresh form.
+          key={transaction.id}
           transaction={transaction}
           group={transaction.group}
           names={names}
