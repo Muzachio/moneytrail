@@ -41,6 +41,10 @@ tags:
       to settle up (docs/adr/0012-groups-on-the-ledger.md).
   - name: groups
     description: The groups the signed-in user belongs to, where friends share expenses, and their members.
+  - name: group-categories
+    description: |
+      A group's own expense categories, next to the ones the app knows
+      (docs/adr/0016-group-expense-categories.md).
   - name: invites
     description: Invite links that let people join a group (docs/adr/0013-group-invites.md).
   - name: group-activity
@@ -698,6 +702,99 @@ paths:
           $ref: '#/components/responses/GroupNotFound'
         '409':
           $ref: '#/components/responses/GroupNotSettled'
+  /v1/groups/{id}/categories:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: listGroupCategories
+      tags: [group-categories]
+      summary: List a group's own expense categories
+      description: |
+        The categories the group's members created for its expenses, archived ones included, in the
+        order they were created. The ones the app knows (`GroupExpenseCategory`) are not listed: the
+        app has them already. Anyone who is not a member gets `404`.
+      responses:
+        '200':
+          description: The group's own categories.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupCategoryList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/GroupNotFound'
+    post:
+      operationId: createGroupCategory
+      tags: [group-categories]
+      summary: Create a category of the group's own
+      description: |
+        Any member can add one, for a kind of expense the app's list does not have ("Culture").
+        Every member can then use it. It is a label kept by the group, never a ledger account
+        (docs/adr/0016-group-expense-categories.md). Creating one moves no money, so it takes no
+        `Idempotency-Key`: a retry of a request that succeeded answers `409`, because the name is
+        then taken. An archived group takes no new categories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewGroupCategory'
+      responses:
+        '201':
+          description: The new category.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupCategory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/GroupNotFound'
+        '409':
+          $ref: '#/components/responses/GroupCategoryConflict'
+  /v1/groups/{id}/categories/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateGroupCategory
+      tags: [group-categories]
+      summary: Rename a group's category, change its icon, archive or restore it
+      description: |
+        Any member can change any of the group's own categories. The properties sent change, the
+        others stay as they are. Expenses that use the category show it with its new name and icon;
+        the activity feed keeps the name and icon it had when each item happened. An archived
+        category keeps its expenses, but new expenses and corrections cannot pick it. An archived
+        group takes no changes to its categories.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupCategoryUpdate'
+      responses:
+        '200':
+          description: The category after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupCategory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/GroupCategoryNotFound'
+        '409':
+          $ref: '#/components/responses/GroupCategoryConflict'
   /v1/groups/{id}/expenses:
     parameters:
       - $ref: '#/components/parameters/GroupId'
@@ -1631,6 +1728,10 @@ components:
         - `split_percentages_not_100`: the percentages do not add up to 10 000 basis points.
         - `split_amounts_not_total`: the exact amounts do not add up to the expense's total.
         - `split_too_many_parts`: the shares add up to more than 10 000.
+        - `group_category_not_found`: the group has no category of its own with the
+          `groupCategoryId` sent. A category of another group answers the same.
+        - `group_category_archived`: the category is archived, so new expenses cannot pick it, and
+          a correction only when it keeps the category of the version it replaces.
         - `idempotency_key_reused`: see `IdempotencyKeyReused`.
       content:
         application/problem+json:
@@ -1641,6 +1742,39 @@ components:
             status: 422
             detail: The percentages do not add up to 100 %.
             code: split_percentages_not_100
+    GroupCategoryNotFound:
+      description: |
+        `group_not_found`: the user is not a member of a group with this id (see `GroupNotFound`).
+        `group_category_not_found`: the group has no category of its own with this id. A category of
+        another group answers the same, even one of the user's other groups.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Not Found
+            status: 404
+            detail: There is no category with this id in the group.
+            code: group_category_not_found
+    GroupCategoryConflict:
+      description: |
+        - `group_category_name_taken`: another active category of the group already has this name,
+          ignoring case. Archived categories do not count.
+        - `group_category_name_known`: the name is one of the categories the app knows
+          (`GroupExpenseCategory`), compared ignoring case with its English name: pick that one
+          instead. The app also recognises the names in the language it is showing and picks the
+          known category without asking the API.
+        - `group_archived`: an archived group takes no new categories and no changes to them until
+          it is restored.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Conflict
+            status: 409
+            detail: Another category of this group already has this name.
+            code: group_category_name_taken
     SettlementNotFound:
       description: |
         `group_not_found`: the user is not a member of a group with this id (see `GroupNotFound`).
@@ -2005,7 +2139,8 @@ components:
     CategoryIcon:
       type: string
       # The first eleven are the default categories' icons (design canvas), the rest are for the
-      # user's own. A new name needs a migration too: the database checks the list (V11).
+      # user's own. A new name needs a migration too: the database checks the list (V11, V22), and
+      # the group's own categories check it too (V23).
       enum:
         - house
         - utensils
@@ -2031,13 +2166,26 @@ components:
         - wrench
         - piggy-bank
         - briefcase
+        - shopping-cart
+        - utensils-crossed
+        - key-round
+        - building
+        - zap
+        - droplet
+        - flame
+        - repeat
+        - shield
+        - pill
+        - sparkles
+        - landmark
       description: |
         The picture the app shows next to a category, by its name in Lucide (lucide.dev), the app's
         icon set. A default category keeps the icon it starts with, whatever its name later: the
         default `housing` has `house`, `food` `utensils`, `transport` `tram-front`, `bills`
         `receipt`, `shopping` `shopping-bag`, `leisure` `ticket`, `health` `heart`, `other` and
         `other-income` `tag`, `salary` `banknote`, `refunds` `rotate-ccw` and `gifts` `gift`. A
-        category of the user's own has the one picked for it, from the whole list.
+        category of the user's own has the one picked for it, from the whole list. The categories
+        the app knows for group expenses have fixed icons too (`GroupExpenseCategory`).
       example: utensils
     Category:
       type: object
@@ -2432,16 +2580,126 @@ components:
             $ref: '#/components/schemas/NewSplitMember'
     GroupExpenseCategory:
       type: string
-      # The default expense categories' keys, the first eight of CategoryKey, so the app shows a group
-      # expense with the same names and icons as a person's own categories. A new key needs a
-      # migration too: the database checks the list (V18, and the activity feed's in V20).
-      enum: [housing, food, transport, bills, shopping, leisure, health, other]
+      # Every expense key of CategoryKey, in its order, so the app shows a group expense with the same
+      # names as a person's categories. A new key needs a migration too: the database checks the list
+      # (V23, and the activity feed's in V24). groups.KnownExpenseCategory has the same keys and icons.
+      enum:
+        - housing
+        - food
+        - transport
+        - bills
+        - shopping
+        - leisure
+        - health
+        - other
+        - groceries
+        - restaurants
+        - rent
+        - condo-fees
+        - electricity
+        - water
+        - gas
+        - phone-internet
+        - subscriptions
+        - fuel
+        - tolls
+        - insurance
+        - pharmacy
+        - personal-care
+        - clothes
+        - gym
+        - education
+        - kids
+        - pets
+        - travel
+        - gifts-given
+        - taxes
       description: |
-        What a group expense was for. A label kept with the expense, not a ledger account: a group's
-        ledger has only its members' accounts (docs/adr/0012-groups-on-the-ledger.md).
+        A category the app knows for what a group expense was for: an expense key of `CategoryKey`,
+        which the app shows in each person's language. A label kept with the expense, not a ledger
+        account: a group's ledger has only its members' accounts
+        (docs/adr/0012-groups-on-the-ledger.md). For a kind of expense the list lacks, a group
+        creates a category of its own (`GroupCategory`).
+
+        Each key has a fixed icon (`CategoryIcon`): the eight default categories' own (`housing`
+        `house`, `food` `utensils`, `transport` `tram-front`, `bills` `receipt`, `shopping`
+        `shopping-bag`, `leisure` `ticket`, `health` `heart`, `other` `tag`), then `groceries`
+        `shopping-cart`, `restaurants` `utensils-crossed`, `rent` `key-round`, `condo-fees`
+        `building`, `electricity` `zap`, `water` `droplet`, `gas` `flame`, `phone-internet`
+        `smartphone`, `subscriptions` `repeat`, `fuel` `fuel`, `tolls` `car`, `insurance` `shield`,
+        `pharmacy` `pill`, `personal-care` `sparkles`, `clothes` `shirt`, `gym` `dumbbell`,
+        `education` `graduation-cap`, `kids` `baby`, `pets` `paw-print`, `travel` `plane`,
+        `gifts-given` `gift` and `taxes` `landmark`.
+    GroupCategory:
+      type: object
+      required: [id, name, icon, archived]
+      description: |
+        A category a group's members created for its expenses (docs/adr/0016-group-expense-categories.md).
+        Its name is shown as it was typed, in every language.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          $ref: '#/components/schemas/CategoryName'
+        icon:
+          $ref: '#/components/schemas/CategoryIcon'
+        archived:
+          type: boolean
+          description: |
+            Archived categories keep their expenses, but new expenses cannot pick them, and a
+            correction only when it keeps the category of the version it replaces.
+    GroupCategoryList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupCategory'
+    NewGroupCategory:
+      type: object
+      required: [name]
+      properties:
+        name:
+          $ref: '#/components/schemas/CategoryName'
+        icon:
+          $ref: '#/components/schemas/CategoryIcon'
+          description: Any icon of the list. Leave it out for `tag`.
+    GroupCategoryUpdate:
+      type: object
+      minProperties: 1
+      description: The properties to change, at least one.
+      properties:
+        name:
+          $ref: '#/components/schemas/CategoryName'
+        icon:
+          $ref: '#/components/schemas/CategoryIcon'
+        archived:
+          type: boolean
+          description: |
+            `true` archives the category, `false` restores it. Restoring it answers `409` when an
+            active category of the group has taken its name meanwhile.
+    GroupCategoryLabel:
+      type: object
+      required: [id, name, icon]
+      description: |
+        A category of the group's own as an expense or an activity item shows it. On an expense and
+        on the steps of its trail, its name and icon now; on an activity item, the ones it had when
+        the item happened.
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          $ref: '#/components/schemas/CategoryName'
+        icon:
+          $ref: '#/components/schemas/CategoryIcon'
     NewGroupExpense:
       type: object
-      required: [amount, occurredOn, description, category, paidBy, split]
+      required: [amount, occurredOn, description, paidBy, split]
+      description: |
+        Send `category` or `groupCategoryId`, one of them: both, or neither, answer `400`.
       properties:
         amount:
           $ref: '#/components/schemas/PositiveMoney'
@@ -2455,6 +2713,13 @@ components:
           $ref: '#/components/schemas/TransactionDescription'
         category:
           $ref: '#/components/schemas/GroupExpenseCategory'
+          description: A category the app knows.
+        groupCategoryId:
+          type: string
+          format: uuid
+          description: |
+            An active category of the group's own (`GroupCategory`). A correction may also keep the
+            archived one of the version it replaces.
         paidBy:
           type: string
           format: uuid
@@ -2497,10 +2762,10 @@ components:
             $ref: '#/components/schemas/ExpenseShare'
     GroupExpense:
       type: object
-      required: [id, amount, occurredOn, description, category, paidBy, split, recordedBy, recordedAt, edited, reversed]
+      required: [id, amount, occurredOn, description, paidBy, split, recordedBy, recordedAt, edited, reversed]
       description: |
         One version of an expense: a journal entry of the group's ledger. Look the user ids up in the
-        group's members.
+        group's members. It has `category` or `groupCategory`, one of them.
       properties:
         id:
           type: string
@@ -2516,6 +2781,10 @@ components:
           type: string
         category:
           $ref: '#/components/schemas/GroupExpenseCategory'
+          description: A category the app knows.
+        groupCategory:
+          $ref: '#/components/schemas/GroupCategoryLabel'
+          description: A category of the group's own, with its name and icon now.
         paidBy:
           type: string
           format: uuid
@@ -2554,8 +2823,14 @@ components:
         category:
           $ref: '#/components/schemas/GroupExpenseCategory'
           description: |
-            On the steps of an expense: the category of the version, or of the version a reversal
-            cancels, so an edit that changes it shows. Absent on the steps of a settlement.
+            On the steps of an expense, when it is a category the app knows: the category of the
+            version, or of the version a reversal cancels, so an edit that changes it shows. Absent
+            on the steps of a settlement.
+        groupCategory:
+          $ref: '#/components/schemas/GroupCategoryLabel'
+          description: |
+            On the steps of an expense, instead of `category`, when it is a category of the group's
+            own, with its name and icon now.
         recordedBy:
           type: string
           format: uuid
@@ -2791,6 +3066,9 @@ components:
         - `SETTLEMENT_RECORDED`: `subjectId`, `amount`, `from`, `to` and `occurredOn`.
         - `SETTLEMENT_EDITED`: the same for the new version, plus `previousAmount`.
         - `SETTLEMENT_REVERSED`: `subjectId`, `amount`, `from` and `to` of the version reversed.
+
+        Where an expense has `category`, it has `groupCategory` instead when its category is one of
+        the group's own, and so for `previousCategory` and `previousGroupCategory`.
       properties:
         id:
           type: string
@@ -2818,6 +3096,9 @@ components:
           type: string
         category:
           $ref: '#/components/schemas/GroupExpenseCategory'
+        groupCategory:
+          $ref: '#/components/schemas/GroupCategoryLabel'
+          description: The group's own category, with the name and icon it had then.
         amount:
           $ref: '#/components/schemas/Money'
         previousDescription:
@@ -2826,6 +3107,11 @@ components:
         previousCategory:
           $ref: '#/components/schemas/GroupExpenseCategory'
           description: The category of the version an edit replaced.
+        previousGroupCategory:
+          $ref: '#/components/schemas/GroupCategoryLabel'
+          description: |
+            The group's own category of the version an edit replaced, with the name and icon it had
+            then.
         previousAmount:
           $ref: '#/components/schemas/Money'
           description: The amount of the version an edit replaced.

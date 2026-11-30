@@ -6,10 +6,10 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.muzachio.moneytrail.PostgresIntegrationTest;
-import io.github.muzachio.moneytrail.groups.ExpenseCategory;
 import io.github.muzachio.moneytrail.groups.GroupExpenseAdded;
 import io.github.muzachio.moneytrail.groups.GroupExpenseEdited;
 import io.github.muzachio.moneytrail.groups.GroupExpenseReversed;
+import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.ledger.Account;
 import io.github.muzachio.moneytrail.ledger.AccountKind;
 import io.github.muzachio.moneytrail.ledger.Ledger;
@@ -235,14 +235,14 @@ class GroupExpensesApiTests extends PostgresIntegrationTest {
         assertBadRequest(record(ana, """
                 {"amount": {"amountMinor": 1000, "currency": "EUR"}, "occurredOn": "%s", "description": "Dinner",
                  "paidBy": "%s", "split": {"method": "EQUALLY", "members": [{"userId": "%s"}]}}""".formatted(DAY, ana, ana)));
-        assertBadRequest(record(ana, expenseFor("Dinner", "travel", 1000, ana, "EQUALLY", member(ana))));
+        assertBadRequest(record(ana, expenseFor("Dinner", "salary", 1000, ana, "EQUALLY", member(ana))));
         assertBadRequest(record(ana, expenseFor("Dinner", "Food", 1000, ana, "EQUALLY", member(ana))));
         assertThat(entriesInGroup()).isZero();
     }
 
     @Test
-    void keepsEachOfTheEightCategories() {
-        for (ExpenseCategory category : ExpenseCategory.values()) {
+    void keepsEachKnownCategory() {
+        for (KnownExpenseCategory category : KnownExpenseCategory.values()) {
             MvcTestResult recorded =
                     record(ana, expenseFor("Something", category.key(), 100, ana, "EQUALLY", member(ana)));
 

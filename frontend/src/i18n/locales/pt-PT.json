@@ -333,7 +333,19 @@
       "dumbbell": "Haltere",
       "wrench": "Chave inglesa",
       "piggy-bank": "Mealheiro",
-      "briefcase": "Pasta"
+      "briefcase": "Pasta",
+      "shopping-cart": "Carrinho de compras",
+      "utensils-crossed": "Garfo e faca cruzados",
+      "key-round": "Chave",
+      "building": "Prédio",
+      "zap": "Raio",
+      "droplet": "Gota de água",
+      "flame": "Chama",
+      "repeat": "Setas em ciclo",
+      "shield": "Escudo",
+      "pill": "Comprimido",
+      "sparkles": "Brilhos",
+      "landmark": "Edifício público"
     },
     "nameTaken": {
       "EXPENSE": "Já tens uma categoria de despesa com este nome.",
@@ -701,7 +713,9 @@
       "shares_many": "{{count}} partes",
       "shares_other": "{{count}} partes",
       "submit": "Adicionar despesa",
-      "editNote": "Ao guardar, o original é estornado e a despesa corrigida é registada. Ambos ficam no histórico."
+      "editNote": "Ao guardar, o original é estornado e a despesa corrigida é registada. Ambos ficam no histórico.",
+      "more": "Mais",
+      "fewer": "Menos"
     },
     "status": {
       "addsUp": "Soma {{amount}}",
@@ -750,6 +764,21 @@
       "meta": "{{name}} · {{when}}",
       "note": "Editar nunca reescreve o histórico: o original é estornado e a despesa corrigida é registada. Qualquer membro o pode fazer, e o histórico mostra quem."
     }
+  },
+  "groupCategories": {
+    "menu": "Categorias",
+    "title": "Categorias do grupo",
+    "lead": "Para o que a lista da app não tem. Todos os membros do grupo as veem e podem usar.",
+    "loading": "A carregar as categorias do grupo…",
+    "loadFailed": "Não foi possível carregar as categorias do grupo.",
+    "none": "O grupo ainda não tem categorias próprias.",
+    "new": "Nova categoria do grupo",
+    "nameTaken": "Este grupo já tem uma categoria com este nome.",
+    "nameKnown": "A app já tem uma categoria com este nome: escolhe-a na lista.",
+    "archiveHint": "Deixa de aparecer para novas despesas. As despesas que a usam ficam com ela.",
+    "archiveFailed": "Não foi possível arquivar {{name}}.",
+    "restoreFailed": "Não foi possível restaurar {{name}}.",
+    "archivedTitle": "Categorias arquivadas ({{count}})"
   },
   "invites": {
     "title": "Convidar pessoas",

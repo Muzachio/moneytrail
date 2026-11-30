@@ -72,7 +72,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         /** An expense under the path of Ana's group. */
         EXPENSE,
         /** A settlement under the path of Ana's group. */
-        SETTLEMENT
+        SETTLEMENT,
+        /** A category of Ana's group's own (#132), under its path or in an expense's body. */
+        GROUP_CATEGORY
     }
 
     /**
@@ -121,7 +123,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
      * group that is neither an expense nor a settlement. João is the other member of the group; Ana
      * paid him back part of what he paid for her, in {@code groupSettlement}. Ana is in a second group
      * too, whose children must not be reached under the first group's path. {@code invite} is a link to
-     * Ana's own group.
+     * Ana's own group. {@code groupCategory} is a category of the first group's own, and {@code
+     * strangerGroupCategory} one of Bea's own group.
      */
     record Fixture(
             Person ana,
@@ -134,7 +137,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             UUID groupSettlement,
             UUID groupReversal,
             UUID otherGroup,
-            UUID invite) {}
+            UUID invite,
+            UUID groupCategory,
+            UUID strangerGroupCategory) {}
 
     record Attempt(String who, Person by, UUID id) {}
 
@@ -278,6 +283,41 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             entry(
                     "listGroupExpenses path.id",
                     new Case(Kind.GROUP, (f, by, id) -> get("/v1/groups/" + id + "/expenses", by.id()))),
+            entry(
+                    "listGroupCategories path.id",
+                    new Case(Kind.GROUP, (f, by, id) -> get("/v1/groups/" + id + "/categories", by.id()))),
+            entry(
+                    "createGroupCategory path.id",
+                    new Case(Kind.GROUP, (f, by, id) -> post("/v1/groups/" + id + "/categories", by.id(), """
+                            {"name": "Theatre"}"""))),
+            entry(
+                    "updateGroupCategory path.id",
+                    new Case(
+                            Kind.GROUP,
+                            (f, by, id) ->
+                                    patch("/v1/groups/" + id + "/categories/" + f.groupCategory(), by.id(), """
+                                    {"name": "Theatre"}"""))),
+            entry(
+                    "updateGroupCategory path.categoryId",
+                    new Case(
+                            Kind.GROUP_CATEGORY,
+                            (f, by, id) -> patch(groupCategories(f) + "/" + id, by.id(), """
+                                    {"name": "Theatre"}"""),
+                            new MixedParents(
+                                    this::groupCategoryIn,
+                                    (by, groupId, childId) ->
+                                            patch("/v1/groups/" + groupId + "/categories/" + childId, by.id(), """
+                                            {"name": "Theatre"}""")))),
+            entry(
+                    "createGroupExpense body.groupCategoryId",
+                    new Case(
+                            Kind.GROUP_CATEGORY,
+                            (f, by, id) -> post(expenses(f), by.id(), groupExpenseIn(id, by.id(), by.id())))),
+            entry(
+                    "reverseGroupExpense body.replacement.groupCategoryId",
+                    new Case(
+                            Kind.GROUP_CATEGORY,
+                            (f, by, id) -> reverseGroupExpense(f, by, groupExpenseIn(id, by.id(), by.id())))),
             entry(
                     "createGroupExpense path.id",
                     new Case(
@@ -553,6 +593,15 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                                 f.ana().transaction()),
                         new Attempt("a member using an expense as a settlement", f.ana(), f.groupExpense()),
                         new Attempt("a member using a reversal as a settlement", f.ana(), f.groupReversal()));
+            case GROUP_CATEGORY ->
+                List.of(
+                        new Attempt("someone outside the group", f.bea(), f.groupCategory()),
+                        new Attempt("a former member", f.rita(), f.groupCategory()),
+                        new Attempt(
+                                "a member using a personal category as the group's",
+                                f.ana(),
+                                f.ana().category()),
+                        new Attempt("a member using another group's category", f.ana(), f.strangerGroupCategory()));
         };
     }
 
@@ -566,6 +615,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             case MEMBER -> f.ana().id();
             case EXPENSE -> f.groupExpense();
             case SETTLEMENT -> f.groupSettlement();
+            case GROUP_CATEGORY -> f.groupCategory();
         };
     }
 
@@ -603,6 +653,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                             (SELECT string_agg(id::text || ':' || coalesce(revoked_at::text, ''), ',' ORDER BY id)
                              FROM group_invites),
                             (SELECT count(*) FROM expense_splits),
+                            (SELECT count(*) FROM expense_categories),
+                            (SELECT string_agg(id::text || ':' || name || ':' || icon || ':' || coalesce(archived_at::text, ''), ','
+                                               ORDER BY id) FROM group_categories),
                             (SELECT count(*) FROM settlements),
                             (SELECT count(*) FROM idempotency_keys))""").query(String.class).single();
     }
@@ -640,6 +693,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         UUID otherGroup = idOf(post("/v1/groups", ana.id(), """
                 {"name": "Trip"}"""));
         UUID invite = idOf(post("/v1/groups/" + ana.group() + "/invites", ana.id(), null));
+        UUID groupCategory = groupCategoryIn(ana, group);
+        UUID strangerGroupCategory = groupCategoryIn(bea, bea.group());
         return new Fixture(
                 ana,
                 bea,
@@ -651,7 +706,26 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 groupSettlement,
                 UUID.fromString(reversalId),
                 otherGroup,
-                invite);
+                invite,
+                groupCategory,
+                strangerGroupCategory);
+    }
+
+    /** A category of {@code groupId}'s own, created by {@code owner} through the API. */
+    private UUID groupCategoryIn(Person owner, UUID groupId) {
+        return idOf(post("/v1/groups/" + groupId + "/categories", owner.id(), """
+                {"name": "Culture"}"""));
+    }
+
+    private static String groupCategories(Fixture f) {
+        return "/v1/groups/" + f.group() + "/categories";
+    }
+
+    /** As {@link #groupExpense}, in the group's own category {@code groupCategoryId}. */
+    private static String groupExpenseIn(UUID groupCategoryId, UUID paidBy, UUID member) {
+        return """
+                {"amount": {"amountMinor": 1000, "currency": "EUR"}, "occurredOn": "%s", "description": "Museum", "groupCategoryId": "%s",
+                 "paidBy": "%s", "split": {"method": "EQUALLY", "members": [{"userId": "%s"}]}}""".formatted(today(), groupCategoryId, paidBy, member);
     }
 
     /** An expense that {@code owner} paid for themselves in {@code groupId}, recorded through the API. */

@@ -1,12 +1,15 @@
 package io.github.muzachio.moneytrail.groups.internal;
 
 import io.github.muzachio.moneytrail.groups.ExpenseCategory;
+import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.groups.internal.Split.MemberShare;
 import io.github.muzachio.moneytrail.identity.SignedIn;
 import io.github.muzachio.moneytrail.shared.Money;
 import io.github.muzachio.moneytrail.shared.api.GroupExpensesApi;
+import io.github.muzachio.moneytrail.shared.api.model.CategoryIcon;
 import io.github.muzachio.moneytrail.shared.api.model.ExpenseShare;
 import io.github.muzachio.moneytrail.shared.api.model.ExpenseSplit;
+import io.github.muzachio.moneytrail.shared.api.model.GroupCategoryLabel;
 import io.github.muzachio.moneytrail.shared.api.model.GroupEntry;
 import io.github.muzachio.moneytrail.shared.api.model.GroupEntryPage;
 import io.github.muzachio.moneytrail.shared.api.model.GroupEntryType;
@@ -24,6 +27,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -93,10 +97,15 @@ class GroupExpensesController implements GroupExpensesApi {
                 toMoney(body.getAmount()),
                 body.getOccurredOn(),
                 body.getDescription(),
-                ExpenseCategory.ofKey(body.getCategory().getValue()),
+                choiceOf(body.getCategory(), body.getGroupCategoryId()),
                 body.getPaidBy(),
                 method,
                 inputs);
+    }
+
+    /** {@link CategoryChoice} refuses both and neither with {@code 400}, which the schema cannot say. */
+    private static CategoryChoice choiceOf(@Nullable GroupExpenseCategory known, @Nullable UUID groupCategoryId) {
+        return new CategoryChoice(known == null ? null : KnownExpenseCategory.ofKey(known.getValue()), groupCategoryId);
     }
 
     private static long valueOf(NewSplitMember member, SplitMethod method) {
@@ -169,7 +178,12 @@ class GroupExpensesController implements GroupExpensesApi {
                 utc(step.recordedAt()));
         ExpenseCategory category = step.category();
         if (category != null) {
-            body.category(toApi(category));
+            String key = category.key();
+            if (key != null) {
+                body.category(GroupExpenseCategory.fromValue(key));
+            } else {
+                body.groupCategory(labelOf(category));
+            }
         }
         UUID reversesEntryId = step.reversesEntryId();
         if (reversesEntryId != null) {
@@ -187,12 +201,11 @@ class GroupExpensesController implements GroupExpensesApi {
     }
 
     private static GroupExpense toApi(Expense expense) {
-        return new GroupExpense(
+        GroupExpense body = new GroupExpense(
                 expense.id(),
                 toApi(expense.amount()),
                 expense.occurredOn(),
                 expense.description(),
-                toApi(expense.category()),
                 expense.paidBy(),
                 new ExpenseSplit(
                         toApi(expense.split().method()),
@@ -203,10 +216,18 @@ class GroupExpensesController implements GroupExpensesApi {
                 utc(expense.recordedAt()),
                 expense.edited(),
                 expense.reversed());
+        String key = expense.category().key();
+        return key != null
+                ? body.category(GroupExpenseCategory.fromValue(key))
+                : body.groupCategory(labelOf(expense.category()));
     }
 
-    private static GroupExpenseCategory toApi(ExpenseCategory category) {
-        return GroupExpenseCategory.fromValue(category.key());
+    /** A category of the group's own, with its name and icon now (api/openapi.yaml, GroupCategoryLabel). */
+    private static GroupCategoryLabel labelOf(ExpenseCategory category) {
+        return new GroupCategoryLabel(
+                Objects.requireNonNull(category.groupCategoryId()),
+                Objects.requireNonNull(category.name()),
+                CategoryIcon.fromValue(category.icon()));
     }
 
     private static ExpenseShare toApi(MemberShare share) {

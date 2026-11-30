@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import type { GroupExpense } from '@/api/groupExpenses'
-import { asNewGroupExpense, myPart, sameGroupExpense } from './groupExpenses'
+import { i18n } from '@/i18n/i18n'
+import { categoryIconNames } from './categories'
+import {
+  asNewGroupExpense,
+  categoryChoice,
+  chosenCategory,
+  commonGroupCategories,
+  defaultGroupCategories,
+  expenseCategoryIcon,
+  expenseCategoryName,
+  groupExpenseCategories,
+  groupExpenseCategoryIcons,
+  moreGroupCategories,
+  moreShownFor,
+  myPart,
+  otherGroupCategories,
+  sameGroupExpense,
+} from './groupExpenses'
 import { splitPreview } from './splits'
 
 const ana = '0199f0a2-0000-7000-8000-000000000002'
@@ -36,6 +53,77 @@ function expense(overrides: Partial<GroupExpense> = {}): GroupExpense {
     ...overrides,
   }
 }
+
+describe('group expense categories', () => {
+  const culture = {
+    id: '0199f0b1-0000-7000-8000-000000000001',
+    name: 'Culture',
+    icon: 'ticket' as const,
+  }
+
+  /** Each known category has a picture of its own, from the icons the API knows (ADR-0016). */
+  it('gives every known category its own icon', () => {
+    const icons = Object.values(groupExpenseCategoryIcons)
+    expect(icons).toHaveLength(30)
+    expect(new Set(icons).size).toBe(30)
+    for (const icon of icons) {
+      expect(categoryIconNames).toContain(icon)
+    }
+  })
+
+  it('offers the eight defaults first and the rest behind More', () => {
+    expect(defaultGroupCategories).toEqual([
+      'housing',
+      'food',
+      'transport',
+      'bills',
+      'shopping',
+      'leisure',
+      'health',
+      'other',
+    ])
+    expect([...defaultGroupCategories, ...moreGroupCategories]).toEqual(
+      groupExpenseCategories,
+    )
+    // "More" opens six first, then the other sixteen.
+    expect(commonGroupCategories).toHaveLength(6)
+    expect(otherGroupCategories).toHaveLength(16)
+    expect(
+      new Set([...commonGroupCategories, ...otherGroupCategories]),
+    ).toEqual(new Set(moreGroupCategories))
+    expect(moreShownFor('rent')).toBe(1)
+    expect(moreShownFor('taxes')).toBe(2)
+    expect(moreShownFor('food')).toBe(0)
+  })
+
+  it("names and draws a known category in the app's language, and the group's own as typed", () => {
+    const t = i18n.getFixedT('pt-PT')
+    expect(expenseCategoryName({ category: 'groceries' }, t)).toBe(
+      'Supermercado',
+    )
+    expect(expenseCategoryName({ groupCategory: culture }, t)).toBe('Culture')
+    expect(expenseCategoryIcon({ category: 'electricity' }).displayName).toBe(
+      'Zap',
+    )
+    expect(expenseCategoryIcon({ groupCategory: culture }).displayName).toBe(
+      'Ticket',
+    )
+  })
+
+  it("sends a known key or the group's own id, never both", () => {
+    expect(chosenCategory(categoryChoice({ category: 'rent' }))).toEqual({
+      category: 'rent',
+    })
+    expect(chosenCategory(categoryChoice({ groupCategory: culture }))).toEqual({
+      groupCategoryId: culture.id,
+    })
+    const edited = asNewGroupExpense(
+      expense({ category: undefined, groupCategory: culture }),
+    )
+    expect(edited.groupCategoryId).toBe(culture.id)
+    expect(edited).not.toHaveProperty('category')
+  })
+})
 
 describe('myPart', () => {
   it('is what the payer lent the others', () => {

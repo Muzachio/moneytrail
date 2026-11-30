@@ -1,8 +1,5 @@
 package io.github.muzachio.moneytrail.activity.internal;
 
-import static io.github.muzachio.moneytrail.groups.ExpenseCategory.FOOD;
-import static io.github.muzachio.moneytrail.groups.ExpenseCategory.OTHER;
-import static io.github.muzachio.moneytrail.groups.ExpenseCategory.TRANSPORT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
@@ -14,6 +11,7 @@ import io.github.muzachio.moneytrail.groups.GroupExpenseAdded;
 import io.github.muzachio.moneytrail.groups.GroupExpenseEdited;
 import io.github.muzachio.moneytrail.groups.GroupExpenseReversed;
 import io.github.muzachio.moneytrail.groups.GroupMembership;
+import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.groups.MemberJoined;
 import io.github.muzachio.moneytrail.groups.MemberLeft;
 import io.github.muzachio.moneytrail.groups.SettlementEdited;
@@ -25,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.Currency;
 import java.util.List;
 import java.util.UUID;
@@ -51,6 +50,9 @@ class ActivityModuleTests {
 
     private static final Currency EUR = Currency.getInstance("EUR");
     private static final LocalDate DAY = LocalDate.of(2026, 11, 20);
+    private static final ExpenseCategory FOOD = ExpenseCategory.known(KnownExpenseCategory.FOOD);
+    private static final ExpenseCategory OTHER = ExpenseCategory.known(KnownExpenseCategory.OTHER);
+    private static final ExpenseCategory TRANSPORT = ExpenseCategory.known(KnownExpenseCategory.TRANSPORT);
 
     /** The groups module's API, which only the feed's endpoint asks; it has no part in the listener. */
     @MockitoBean
@@ -123,18 +125,51 @@ class ActivityModuleTests {
                                 .withExpense("Dinner", FOOD, eur(3000), joao, DAY)));
     }
 
-    /** The table checks the category against the same keys as the groups module (V18, V20). */
+    /** The table checks the category against the same keys as the groups module (V23, V24). */
     @Test
-    void keepsAnExpenseOfEveryCategory() {
+    void keepsAnExpenseOfEveryKnownCategory() {
+        List<ExpenseCategory> categories = Arrays.stream(KnownExpenseCategory.values())
+                .map(ExpenseCategory::known)
+                .toList();
         transactions.executeWithoutResult(status -> {
-            for (ExpenseCategory category : ExpenseCategory.values()) {
+            for (ExpenseCategory category : categories) {
                 events.publishEvent(new GroupExpenseAdded(
-                        group, UUID.randomUUID(), category.key(), category, eur(100), DAY, ana, ana, at));
+                        group, UUID.randomUUID(), category.icon(), category, eur(100), DAY, ana, ana, at));
             }
         });
 
-        await().atMost(Duration.ofSeconds(10)).until(() -> items().size() == ExpenseCategory.values().length);
-        assertThat(items()).extracting(Activity::category).containsExactlyInAnyOrder(ExpenseCategory.values());
+        await().atMost(Duration.ofSeconds(10)).until(() -> items().size() == categories.size());
+        assertThat(items()).extracting(Activity::category).containsExactlyInAnyOrderElementsOf(categories);
+    }
+
+    /**
+     * A category of the group's own keeps the name and icon the event carries, those it had then: the
+     * feed never asks the groups module, so a later rename leaves the item as it was (ADR-0016).
+     */
+    @Test
+    void anExpenseInAGroupsOwnCategoryKeepsItsNameAndIconOfThen(Scenario scenario) {
+        UUID expense = UUID.randomUUID();
+        ExpenseCategory culture = ExpenseCategory.own(UUID.randomUUID(), "Culture", "ticket");
+        ExpenseCategory wedding = ExpenseCategory.own(UUID.randomUUID(), "Wedding", "gift");
+        scenario.publish(new GroupExpenseEdited(
+                        group,
+                        expense,
+                        UUID.randomUUID(),
+                        "Museum",
+                        culture,
+                        eur(1800),
+                        DAY,
+                        ana,
+                        "Museum",
+                        wedding,
+                        eur(1800),
+                        joao,
+                        at))
+                .andWaitForStateChange(this::items, items -> !items.isEmpty())
+                .andVerify(items -> assertThat(items)
+                        .containsExactly(Activity.of(group, ActivityKind.EXPENSE_EDITED, joao, at, expense)
+                                .withExpense("Museum", culture, eur(1800), ana, DAY)
+                                .withPrevious("Museum", wedding, eur(1800))));
     }
 
     @Test

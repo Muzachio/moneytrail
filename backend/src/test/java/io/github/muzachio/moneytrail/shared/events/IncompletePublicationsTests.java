@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import io.github.muzachio.moneytrail.WorkerIntegrationTest;
 import io.github.muzachio.moneytrail.groups.ExpenseCategory;
 import io.github.muzachio.moneytrail.groups.GroupExpenseAdded;
+import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.shared.Money;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -187,7 +188,7 @@ class IncompletePublicationsTests extends WorkerIntegrationTest {
                 group,
                 expense,
                 "Dinner",
-                ExpenseCategory.FOOD,
+                ExpenseCategory.known(KnownExpenseCategory.FOOD),
                 new Money(3000, EUR),
                 LocalDate.of(2026, 11, 20),
                 ana,

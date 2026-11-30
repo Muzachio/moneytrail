@@ -1,6 +1,7 @@
 import { type LucideIcon, Tag } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { CategoryIcon } from '@/api/categories'
+import type { GroupCategoryLabel } from '@/api/groupCategories'
 import type {
   GroupExpense,
   GroupExpenseCategory,
@@ -8,14 +9,16 @@ import type {
   Settlement,
 } from '@/api/groupExpenses'
 import type { GroupMember } from '@/api/groups'
-import { categoryIcons } from '@/lib/categories'
+import { ApiError } from '@/api/problem'
+import { categoryIcons, naming } from '@/lib/categories'
 import type { Money } from '@/lib/money'
 
 /**
- * A group expense's categories (`GroupExpenseCategory` in the spec), the default expense
- * categories, with the icon each has as a person's own category, in the order the dialog offers
- * them. Their names are `categories.names.<key>`, as for those categories. `satisfies` makes the
- * build fail when the spec adds or drops a key and this list does not.
+ * The categories the app knows for a group expense (`GroupExpenseCategory` in the spec, #132), each
+ * with its fixed icon (`KnownExpenseCategory` in the API, ADR-0016), in the order the dialog offers
+ * them: the eight default expense categories, then the rest behind "More". Their names are
+ * `categories.names.<key>`, as for a person's categories. `satisfies` makes the build fail when the
+ * spec adds or drops a key and this list does not.
  */
 export const groupExpenseCategoryIcons = {
   housing: 'house',
@@ -26,24 +29,171 @@ export const groupExpenseCategoryIcons = {
   leisure: 'ticket',
   health: 'heart',
   other: 'tag',
+  groceries: 'shopping-cart',
+  restaurants: 'utensils-crossed',
+  rent: 'key-round',
+  'condo-fees': 'building',
+  electricity: 'zap',
+  water: 'droplet',
+  gas: 'flame',
+  'phone-internet': 'smartphone',
+  subscriptions: 'repeat',
+  fuel: 'fuel',
+  tolls: 'car',
+  insurance: 'shield',
+  pharmacy: 'pill',
+  'personal-care': 'sparkles',
+  clothes: 'shirt',
+  gym: 'dumbbell',
+  education: 'graduation-cap',
+  kids: 'baby',
+  pets: 'paw-print',
+  travel: 'plane',
+  'gifts-given': 'gift',
+  taxes: 'landmark',
 } satisfies Record<GroupExpenseCategory, CategoryIcon>
 
 export const groupExpenseCategories = Object.keys(
   groupExpenseCategoryIcons,
 ) as GroupExpenseCategory[]
 
-/** The icon of a group expense's category; a key added to the API later shows as the tag. */
-export function groupCategoryIcon(category: string): LucideIcon {
-  return Object.hasOwn(groupExpenseCategoryIcons, category)
-    ? categoryIcons[groupExpenseCategoryIcons[category as GroupExpenseCategory]]
+/** The default expense categories, which the dialog shows first. */
+export const defaultGroupCategories = groupExpenseCategories.slice(0, 8)
+
+/** The other categories the app knows, which the dialog keeps behind "More". */
+export const moreGroupCategories = groupExpenseCategories.slice(8)
+
+/**
+ * The ones "More" shows first, which groups use most: a shared home's groceries, rent and
+ * electricity, a trip's restaurants and travel, and gifts. A second "More" shows the rest, so the
+ * dialog grows from 8 to 14 categories before it shows all 30.
+ */
+export const commonGroupCategories: readonly GroupExpenseCategory[] = [
+  'groceries',
+  'restaurants',
+  'rent',
+  'electricity',
+  'travel',
+  'gifts-given',
+]
+
+/** The rest, shown by the second "More", in the API's order. */
+export const otherGroupCategories = moreGroupCategories.filter(
+  (category) => !commonGroupCategories.includes(category),
+)
+
+/** How much of "More" is open: none, the common ones, or all of them. */
+export type MoreShown = 0 | 1 | 2
+
+/** How much of "More" shows a known category, opened when the dialog starts with it picked. */
+export function moreShownFor(category: string | undefined): MoreShown {
+  if ((commonGroupCategories as readonly string[]).includes(category ?? '')) {
+    return 1
+  }
+  return (otherGroupCategories as readonly string[]).includes(category ?? '')
+    ? 2
+    : 0
+}
+
+export function isKnownGroupCategory(
+  key: unknown,
+): key is GroupExpenseCategory {
+  return (
+    typeof key === 'string' && Object.hasOwn(groupExpenseCategoryIcons, key)
+  )
+}
+
+/**
+ * What a group expense, a step of its trail or an activity item says it was for: a category the
+ * app knows, or one of the group's own, with its name and icon. One of the two.
+ */
+export type ExpenseCategoryRef = {
+  category?: GroupExpenseCategory
+  groupCategory?: GroupCategoryLabel
+}
+
+/**
+ * The icon of an expense's category: a known one's fixed icon, or the one the group's own has. A
+ * key or an icon added to the API later shows as the tag.
+ */
+export function expenseCategoryIcon(ref: ExpenseCategoryRef): LucideIcon {
+  if (ref.groupCategory !== undefined) {
+    return Object.hasOwn(categoryIcons, ref.groupCategory.icon)
+      ? categoryIcons[ref.groupCategory.icon]
+      : Tag
+  }
+  return isKnownGroupCategory(ref.category)
+    ? categoryIcons[groupExpenseCategoryIcons[ref.category]]
     : Tag
 }
 
-/** The name of a group expense's category in the current language; an unknown key as itself. */
+/**
+ * The name of an expense's category: a known one's in the current language, or the group's own as
+ * it was typed. A key added to the API later shows as itself.
+ */
+export function expenseCategoryName(
+  ref: ExpenseCategoryRef,
+  t: TFunction,
+): string {
+  if (ref.groupCategory !== undefined) {
+    return ref.groupCategory.name
+  }
+  return groupCategoryName(ref.category ?? '', t)
+}
+
+/** The name of a category the app knows, in the current language; an unknown key as itself. */
 export function groupCategoryName(category: string, t: TFunction): string {
-  return Object.hasOwn(groupExpenseCategoryIcons, category)
-    ? t(`categories.names.${category as GroupExpenseCategory}`)
+  return isKnownGroupCategory(category)
+    ? t(`categories.names.${category}`)
     : category
+}
+
+/**
+ * The message for an error about a group category's name, shown at the name field: one the group
+ * has already, or one the app knows, which the person should pick from the list instead.
+ */
+export function groupCategoryNameError(
+  error: unknown,
+  t: TFunction,
+): string | undefined {
+  if (!(error instanceof ApiError)) {
+    return undefined
+  }
+  if (error.code === 'group_category_name_taken') {
+    return t('groupCategories.nameTaken')
+  }
+  if (error.code === 'group_category_name_known') {
+    return t('groupCategories.nameKnown')
+  }
+  return undefined
+}
+
+/**
+ * A name typed in the language the app shows that is one of the categories it knows: the API only
+ * knows the English names (ADR-0016), so "Supermercado" is caught here, before asking it.
+ */
+export function isKnownExpenseName(name: string, t: TFunction): boolean {
+  return 'key' in naming('EXPENSE', name, t)
+}
+
+/**
+ * How the dialog's category field names a choice, a single string for its radio buttons: a known
+ * key as it is, a group's own category as `group:` and its id. No key has a colon.
+ */
+export function categoryChoice(ref: ExpenseCategoryRef): string {
+  if (ref.groupCategory !== undefined) {
+    return `group:${ref.groupCategory.id}`
+  }
+  return ref.category ?? ''
+}
+
+/** What the API takes for a choice of the dialog's category field (see `categoryChoice`). */
+export function chosenCategory(
+  choice: string,
+): Pick<NewGroupExpense, 'category' | 'groupCategoryId'> {
+  return choice.startsWith('group:')
+    ? { groupCategoryId: choice.slice('group:'.length) }
+    : { category: choice as GroupExpenseCategory }
 }
 
 /**
@@ -124,7 +274,7 @@ export function asNewGroupExpense(expense: GroupExpense): NewGroupExpense {
     amount: { ...expense.amount },
     occurredOn: expense.occurredOn,
     description: expense.description,
-    category: expense.category,
+    ...chosenCategory(categoryChoice(expense)),
     paidBy: expense.paidBy,
     split: {
       method: expense.split.method,
@@ -144,7 +294,8 @@ export function sameGroupExpense(a: NewGroupExpense, b: NewGroupExpense) {
       expense.amount.currency,
       expense.occurredOn,
       expense.description,
-      expense.category,
+      expense.category ?? null,
+      expense.groupCategoryId ?? null,
       expense.paidBy,
       expense.split.method,
       expense.split.members

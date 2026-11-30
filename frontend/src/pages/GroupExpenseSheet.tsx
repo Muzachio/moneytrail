@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { formatDay } from '@/lib/dates'
 import { apiErrorMessage } from '@/lib/forms'
-import { groupCategoryName, memberNames } from '@/lib/groupExpenses'
+import { expenseCategoryName, memberNames } from '@/lib/groupExpenses'
 import { formatMoney } from '@/lib/money'
 import { formatBasisPoints, roundedUp } from '@/lib/splits'
 import { cn } from '@/lib/utils'
@@ -129,7 +129,7 @@ function DetailContent({
       <div className="flex flex-col gap-1">
         <span className="grid size-11 place-items-center rounded-full bg-muted text-foreground/75">
           <GroupCategoryIcon
-            category={expense.category}
+            category={expense}
             aria-hidden
             className="size-5"
           />
@@ -146,7 +146,7 @@ function DetailContent({
           {formatMoney(expense.amount, language)}
         </p>
         <p className="mt-0.5 text-muted-foreground">
-          {groupCategoryName(expense.category, t)} · {payer} · {longDay}
+          {expenseCategoryName(expense, t)} · {payer} · {longDay}
         </p>
         {expense.edited && (
           <p className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-foreground/70">
@@ -219,9 +219,9 @@ function DetailContent({
           const values = {
             amount: formatMoney(step.amount, language),
             category:
-              step.category === undefined
+              step.category === undefined && step.groupCategory === undefined
                 ? ''
-                : groupCategoryName(step.category, t),
+                : expenseCategoryName(step, t),
           }
           return step.action === 'CORRECTED'
             ? t('groupExpenses.trail.corrected', values)

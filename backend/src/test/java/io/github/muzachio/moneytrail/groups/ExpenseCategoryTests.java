@@ -3,40 +3,112 @@ package io.github.muzachio.moneytrail.groups;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
-import io.github.muzachio.moneytrail.shared.api.model.CategoryKey;
+import io.github.muzachio.moneytrail.shared.Money;
+import io.github.muzachio.moneytrail.shared.api.model.CategoryIcon;
 import io.github.muzachio.moneytrail.shared.api.model.GroupExpenseCategory;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.Currency;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The eight keys are written out three times (ExpenseCategory, api/openapi.yaml, V18's check): these
- * keep the first two equal, and every one of them a key the app already shows by name. V18's check
- * is covered by GroupExpensesApiTests, which records an expense in each category.
+ * The known keys are written out three times (KnownExpenseCategory, api/openapi.yaml, the checks of
+ * V23 and V24): these keep the first two equal, and their icons the API's. That they are the expense
+ * keys of the app's list, with the same English names, is KnownExpenseCategoryNamesTests' to check, in
+ * {@code personal}. The checks are covered by GroupExpensesApiTests and ActivityModuleTests, which
+ * record an expense in each category.
  */
 class ExpenseCategoryTests {
 
+    private static final UUID GROUP = UUID.fromString("019a0000-0000-7000-8000-000000000001");
+    private static final UUID PERSON = UUID.fromString("019a0000-0000-7000-8000-000000000002");
+
+    /** Jackson as the app sets it up (application.yml), which the outbox stores events with. */
+    private final JsonMapper json = JsonMapper.builder()
+            .changeDefaultPropertyInclusion(inclusion ->
+                    inclusion.withValueInclusion(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL))
+            .build();
+
     @Test
     void hasTheSpecsKeysInTheSameOrder() {
-        assertThat(Arrays.stream(ExpenseCategory.values()).map(ExpenseCategory::key))
+        assertThat(Arrays.stream(KnownExpenseCategory.values()).map(KnownExpenseCategory::key))
                 .containsExactly(Arrays.stream(GroupExpenseCategory.values())
                         .map(GroupExpenseCategory::getValue)
                         .toArray(String[]::new));
     }
 
-    /** The first eight category keys are the default expense categories', which the app translates. */
+    /** Each a picture the app can draw, and no two alike, so a group's list tells them apart. */
     @Test
-    void areTheDefaultExpenseCategoriesKeys() {
-        assertThat(Arrays.stream(CategoryKey.values()).limit(8).map(CategoryKey::getValue))
-                .containsExactly(Arrays.stream(ExpenseCategory.values())
-                        .map(ExpenseCategory::key)
-                        .toArray(String[]::new));
+    void hasAnIconOfTheSpecsEachItsOwn() {
+        for (KnownExpenseCategory category : KnownExpenseCategory.values()) {
+            assertThat(CategoryIcon.fromValue(category.icon())).isNotNull();
+        }
+        assertThat(Arrays.stream(KnownExpenseCategory.values()).map(KnownExpenseCategory::icon))
+                .doesNotHaveDuplicates();
     }
 
     @Test
     void readsAKeyBack() {
-        for (ExpenseCategory category : ExpenseCategory.values()) {
-            assertThat(ExpenseCategory.ofKey(category.key())).isEqualTo(category);
+        for (KnownExpenseCategory category : KnownExpenseCategory.values()) {
+            assertThat(KnownExpenseCategory.ofKey(category.key())).isEqualTo(category);
         }
-        assertThatIllegalArgumentException().isThrownBy(() -> ExpenseCategory.ofKey("travel"));
+        assertThatIllegalArgumentException().isThrownBy(() -> KnownExpenseCategory.ofKey("salary"));
+    }
+
+    @Test
+    void isAKnownKeyOrAGroupsOwnCategoryOneOfTheTwo() {
+        assertThat(ExpenseCategory.known(KnownExpenseCategory.GROCERIES))
+                .isEqualTo(new ExpenseCategory("groceries", null, null, "shopping-cart"));
+        assertThat(ExpenseCategory.known(KnownExpenseCategory.GROCERIES).knownCategory())
+                .contains(KnownExpenseCategory.GROCERIES);
+        assertThat(ExpenseCategory.own(GROUP, "Culture", "ticket").knownCategory())
+                .isEmpty();
+
+        assertThatIllegalArgumentException().isThrownBy(() -> new ExpenseCategory(null, null, null, "tag"));
+        assertThatIllegalArgumentException().isThrownBy(() -> new ExpenseCategory("food", GROUP, "Food", "utensils"));
+        assertThatIllegalArgumentException().isThrownBy(() -> new ExpenseCategory("food", null, null, "tag"));
+        assertThatIllegalArgumentException().isThrownBy(() -> new ExpenseCategory("travel2", null, null, "plane"));
+    }
+
+    @Test
+    void goesThroughTheOutboxAndBack() {
+        for (ExpenseCategory category : new ExpenseCategory[] {
+            ExpenseCategory.known(KnownExpenseCategory.RENT), ExpenseCategory.own(GROUP, "Culture", "ticket")
+        }) {
+            GroupExpenseAdded event = added(category);
+
+            assertThat(json.readValue(json.writeValueAsString(event), GroupExpenseAdded.class))
+                    .isEqualTo(event);
+        }
+    }
+
+    /**
+     * An event stored before #132, when the category was an enum of eight: a publication still in the
+     * outbox when the new version starts is read, not left failing.
+     */
+    @Test
+    void readsAnEventStoredBeforeGroupsHadCategoriesOfTheirOwn() {
+        String stored = json.writeValueAsString(added(ExpenseCategory.known(KnownExpenseCategory.FOOD)))
+                .replaceFirst("\"category\":\\{[^}]*}", "\"category\":\"FOOD\"");
+        assertThat(stored).contains("\"category\":\"FOOD\"");
+
+        assertThat(json.readValue(stored, GroupExpenseAdded.class).category())
+                .isEqualTo(ExpenseCategory.known(KnownExpenseCategory.FOOD));
+    }
+
+    private static GroupExpenseAdded added(ExpenseCategory category) {
+        return new GroupExpenseAdded(
+                GROUP,
+                UUID.fromString("019a0000-0000-7000-8000-000000000003"),
+                "Museum",
+                category,
+                new Money(1800, Currency.getInstance("EUR")),
+                LocalDate.of(2026, 11, 28),
+                PERSON,
+                PERSON,
+                Instant.parse("2026-11-28T18:00:00Z"));
     }
 }

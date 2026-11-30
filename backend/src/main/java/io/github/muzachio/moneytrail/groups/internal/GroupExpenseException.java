@@ -54,6 +54,21 @@ final class GroupExpenseException extends DomainException {
                 "The amount is in " + currencyCode + ", not in the group's currency.");
     }
 
+    /** A category id in the body: also for a category of another group, which answers the same. */
+    static GroupExpenseException categoryNotFound(UUID categoryId) {
+        return new GroupExpenseException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "group_category_not_found",
+                "There is no category " + categoryId + " in the group.");
+    }
+
+    static GroupExpenseException categoryArchived(UUID categoryId) {
+        return new GroupExpenseException(
+                HttpStatus.UNPROCESSABLE_CONTENT,
+                "group_category_archived",
+                "Category " + categoryId + " is archived, so new expenses cannot pick it.");
+    }
+
     // The same code as the schema rules' failures (api/openapi.yaml, BadRequest).
     static GroupExpenseException badRequest(String message) {
         return new GroupExpenseException(HttpStatus.BAD_REQUEST, "bad_request", message);

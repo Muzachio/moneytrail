@@ -287,7 +287,9 @@ class GroupMirrors {
         if (!share.involved()) {
             return Optional.empty();
         }
-        UUID categoryId = category == null ? mirror.categoryId() : categoryFor(category, mirror, ledgerId);
+        // A payment has no category, and a category of the group's own has no key a person's could share.
+        String key = category == null ? null : category.key();
+        UUID categoryId = key == null ? mirror.categoryId() : categoryFor(key, mirror, ledgerId);
         String text = type == EntryType.EXPENSE ? description : groupAccountName(mirror);
         return Optional.of(new NewJournalEntry(
                 ledgerId,
@@ -298,16 +300,16 @@ class GroupMirrors {
     }
 
     /**
-     * The member's default category with the expense's key, whatever they renamed it to; else an
+     * The member's default category with the expense's known key, whatever they renamed it to; else an
      * active category called by that known name; else the mirror's category. The listener must not
      * fail on a setting, so the mirror's category is used even when it was archived since.
      */
-    private UUID categoryFor(ExpenseCategory category, Mirror mirror, UUID ledgerId) {
+    private UUID categoryFor(String key, Mirror mirror, UUID ledgerId) {
         List<Account> active = ledger.accounts(ledgerId).stream()
                 .filter(account -> account.kind() == AccountKind.EXPENSE && !account.archived())
                 .toList();
         Optional<UUID> byDefault = active.stream()
-                .filter(account -> category.key().equals(account.subtype()))
+                .filter(account -> key.equals(account.subtype()))
                 .map(Account::id)
                 .findFirst();
         if (byDefault.isPresent()) {
@@ -318,7 +320,7 @@ class GroupMirrors {
                 .map(Account::id)
                 .filter(id -> {
                     KnownName name = named.get(id);
-                    return name != null && name.key().equals(category.key());
+                    return name != null && name.key().equals(key);
                 })
                 .findFirst()
                 .orElse(mirror.categoryId());

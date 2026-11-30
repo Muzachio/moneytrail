@@ -137,7 +137,7 @@ describe('CategoriesSection', () => {
     })
     const icons = within(dialog).getByRole('group', { name: 'Icon' })
     const radios = within(icons).getAllByRole('radio')
-    expect(radios).toHaveLength(24)
+    expect(radios).toHaveLength(36)
     // Every icon is named, the same for screen readers and on hover.
     for (const radio of radios) {
       const title = radio.closest('label')!.title

@@ -3,7 +3,7 @@ package io.github.muzachio.moneytrail.groups.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.muzachio.moneytrail.PostgresIntegrationTest;
-import io.github.muzachio.moneytrail.groups.ExpenseCategory;
+import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.groups.internal.Balances.MemberBalance;
 import io.github.muzachio.moneytrail.groups.internal.Split.MemberShare;
 import io.github.muzachio.moneytrail.ledger.AccountKind;
@@ -255,7 +255,7 @@ class GroupExpensesProperties extends PostgresIntegrationTest {
                 new Money(total, EUR),
                 DAY,
                 "Expense",
-                ExpenseCategory.OTHER,
+                CategoryChoice.known(KnownExpenseCategory.OTHER),
                 people.get(plan.payer()),
                 plan.method(),
                 inputs);

@@ -1,6 +1,7 @@
 package io.github.muzachio.moneytrail.groups.internal;
 
 import io.github.muzachio.moneytrail.groups.ExpenseCategory;
+import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.groups.internal.Split.MemberShare;
 import io.github.muzachio.moneytrail.shared.Money;
 import java.util.ArrayList;
@@ -17,7 +18,7 @@ import org.springframework.stereotype.Repository;
 
 /**
  * What the ledger does not keep of a group's expenses, and only this module writes: their splits
- * ({@code expense_splits}, V16) and their categories ({@code expense_categories}, V18).
+ * ({@code expense_splits}, V16) and their categories ({@code expense_categories}, V18 and V23).
  */
 @Repository
 class ExpenseStore {
@@ -28,25 +29,41 @@ class ExpenseStore {
         this.jdbc = jdbc;
     }
 
-    /** Stores what the expense posted as {@code entryId} was for. */
+    /** Stores what the expense posted as {@code entryId} was for: a known key, or a group's category. */
     void insertCategory(UUID entryId, ExpenseCategory category) {
-        jdbc.sql("INSERT INTO expense_categories (entry_id, category) VALUES (:entryId, :category)")
+        jdbc.sql("""
+                        INSERT INTO expense_categories (entry_id, category, group_category_id)
+                        VALUES (:entryId, :category, :groupCategoryId)""")
                 .param("entryId", entryId)
                 .param("category", category.key())
+                .param("groupCategoryId", category.groupCategoryId())
                 .update();
     }
 
-    /** The categories of the entries that are expenses; an entry with none, such as a reversal, is not in the map. */
+    /**
+     * The categories of the entries that are expenses; an entry with none, such as a reversal, is not in
+     * the map. A group's own category comes with its name and icon now, so an expense shows a rename.
+     */
     Map<UUID, ExpenseCategory> categoriesOf(Collection<UUID> entryIds) {
         if (entryIds.isEmpty()) {
             return Map.of();
         }
         record Row(UUID entryId, ExpenseCategory category) {}
         Map<UUID, ExpenseCategory> categories = new HashMap<>();
-        jdbc.sql("SELECT entry_id, category FROM expense_categories WHERE entry_id IN (:entryIds)")
+        jdbc.sql("""
+                        SELECT expense.entry_id, expense.category, own.id, own.name, own.icon
+                        FROM expense_categories expense
+                        LEFT JOIN group_categories own ON own.id = expense.group_category_id
+                        WHERE expense.entry_id IN (:entryIds)""")
                 .param("entryIds", entryIds)
-                .query((rs, rowNum) ->
-                        new Row(rs.getObject("entry_id", UUID.class), ExpenseCategory.ofKey(rs.getString("category"))))
+                .query((rs, rowNum) -> {
+                    String key = rs.getString("category");
+                    ExpenseCategory category = key != null
+                            ? ExpenseCategory.known(KnownExpenseCategory.ofKey(key))
+                            : ExpenseCategory.own(
+                                    rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("icon"));
+                    return new Row(rs.getObject("entry_id", UUID.class), category);
+                })
                 .list()
                 .forEach(row -> categories.put(row.entryId(), row.category()));
         return categories;

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.muzachio.moneytrail.PostgresIntegrationTest;
 import io.github.muzachio.moneytrail.groups.ExpenseCategory;
+import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.ledger.AccountKind;
 import io.github.muzachio.moneytrail.ledger.JournalEntry;
 import io.github.muzachio.moneytrail.ledger.Ledger;
@@ -210,7 +211,7 @@ class GroupMirrorProperties extends PostgresIntegrationTest {
     }
 
     private static @Nullable ExpenseCategory categoryOf(EntryType type) {
-        return type == EntryType.EXPENSE ? ExpenseCategory.FOOD : null;
+        return type == EntryType.EXPENSE ? ExpenseCategory.known(KnownExpenseCategory.FOOD) : null;
     }
 
     private static EntryType typeOf(Plan plan) {

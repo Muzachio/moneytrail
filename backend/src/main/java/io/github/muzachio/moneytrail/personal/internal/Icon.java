@@ -5,7 +5,8 @@ import java.util.Arrays;
 /**
  * The icons a category can have (api/openapi.yaml, {@code CategoryIcon}), each by the name the API
  * and {@code category_icons} use. The default categories have the first eleven; a category of the
- * user's own can have any of them, and has {@link #TAG} until one is picked.
+ * user's own can have any of them, and has {@link #TAG} until one is picked. The last twelve came with
+ * the categories the app knows for group expenses (#132), which have one each.
  */
 enum Icon {
     HOUSE("house"),
@@ -31,7 +32,19 @@ enum Icon {
     DUMBBELL("dumbbell"),
     WRENCH("wrench"),
     PIGGY_BANK("piggy-bank"),
-    BRIEFCASE("briefcase");
+    BRIEFCASE("briefcase"),
+    SHOPPING_CART("shopping-cart"),
+    UTENSILS_CROSSED("utensils-crossed"),
+    KEY_ROUND("key-round"),
+    BUILDING("building"),
+    ZAP("zap"),
+    DROPLET("droplet"),
+    FLAME("flame"),
+    REPEAT("repeat"),
+    SHIELD("shield"),
+    PILL("pill"),
+    SPARKLES("sparkles"),
+    LANDMARK("landmark");
 
     private final String value;
 

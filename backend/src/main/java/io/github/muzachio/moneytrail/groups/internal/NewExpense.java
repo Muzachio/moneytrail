@@ -1,6 +1,5 @@
 package io.github.muzachio.moneytrail.groups.internal;
 
-import io.github.muzachio.moneytrail.groups.ExpenseCategory;
 import io.github.muzachio.moneytrail.shared.Money;
 import io.github.muzachio.moneytrail.shared.TypedText;
 import java.time.LocalDate;
@@ -9,14 +8,14 @@ import java.util.UUID;
 
 /**
  * An expense a member records, or the correction of one: the total that {@code paidBy} paid, what it
- * was for, and how it is split. {@link GroupExpenses} checks it against the group: its currency and
- * its members.
+ * was for, and how it is split. {@link GroupExpenses} checks it against the group: its currency, its
+ * members and, when it picks one of the group's own categories, that category.
  */
 record NewExpense(
         Money amount,
         LocalDate occurredOn,
         String description,
-        ExpenseCategory category,
+        CategoryChoice category,
         UUID paidBy,
         SplitMethod method,
         List<SplitInput> inputs) {
