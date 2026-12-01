@@ -862,8 +862,26 @@
       "label": "O que mostrar",
       "expenses": "Despesas",
       "balances": "Saldos",
-      "activity": "Atividade"
+      "activity": "Atividade",
+      "spending": "Gastos"
     }
+  },
+  "groupSpending": {
+    "title": "Gastos",
+    "allTime": "Desde o início",
+    "previous": "Mês anterior",
+    "next": "Mês seguinte",
+    "loading": "A carregar os gastos…",
+    "loadFailed": "Não foi possível carregar os gastos.",
+    "total": "{{spending}} gastos · a tua parte {{share}}",
+    "empty": "Nada gasto em {{period}}.",
+    "emptyAllTime": "Ainda não há gastos neste grupo.",
+    "byCategory": "Gastos por categoria, {{period}}",
+    "byMonth": "Por mês",
+    "category": "Categoria",
+    "month": "Mês",
+    "spent": "Gasto",
+    "yourShare": "A tua parte"
   },
   "settleUp": {
     "button": "Acertar contas",

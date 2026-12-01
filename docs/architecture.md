@@ -345,6 +345,14 @@ user's accounts and categories and balances to zero, the accounts' changes add u
 spending, so saved is also what the checking, cash and savings accounts gained less what credit
 cards' debt grew: saved plus invested is what was kept of the income.
 
+A group's spending (`GET /v1/groups/{id}/spending`, #133) is a report in `reports` too, the read
+side for every sum ([ADR-0017](adr/0017-group-spending-report.md)). It adds up the splits of the
+group's expenses (`expense_splits`) by category (`expense_categories`) and by calendar month, in
+one month or since the group began, and the signed-in member's own shares. Only an expense has a
+split, so a payment between members adds nothing; a reversed version is left out and a reversal
+has no split, so an edited expense counts only its correction. The group's ledger and currency
+come from `groups` (`GroupMembership.ledger`), for a member only.
+
 ### Guarantees and how they are enforced
 
 | Guarantee | Enforcement |
@@ -443,6 +451,7 @@ POST             /v1/transactions/{id}/reverse
 POST             /v1/transactions/{id}/account   (a group share's paying account)
 GET              /v1/reports/spending?from=&to=&groupBy=category|month
 GET              /v1/reports/income-allocation?from=&to=
+GET              /v1/groups/{id}/spending?month=&groupBy=category|month
 
 GET|POST         /v1/groups             GET|PATCH /v1/groups/{id}   POST /v1/groups/{id}/leave
 GET|POST         /v1/groups/{id}/invites        DELETE /v1/groups/{id}/invites/{inviteId}

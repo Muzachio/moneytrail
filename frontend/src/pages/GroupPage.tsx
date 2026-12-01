@@ -30,6 +30,7 @@ import { GroupCategoriesDialog } from '@/components/groups/GroupCategoriesDialog
 import { GroupMirrorDialog } from '@/components/groups/GroupMirrorDialog'
 import { InvitePeopleDialog } from '@/components/groups/InvitePeopleDialog'
 import { SettleUpDialog } from '@/components/groups/SettleUpDialog'
+import { GroupSpending } from '@/components/groups/GroupSpending'
 import { NameDialog } from '@/components/NameDialog'
 import { useSetCentreAction } from '@/components/newTransaction'
 import { AvatarStack } from '@/components/PersonAvatar'
@@ -56,7 +57,7 @@ import { apiErrorMessage } from '@/lib/forms'
 import { cn } from '@/lib/utils'
 
 /** What a phone shows of the group's page, one at a time as in the design canvas. */
-const phoneTabs = ['expenses', 'balances', 'activity'] as const
+const phoneTabs = ['expenses', 'balances', 'spending', 'activity'] as const
 type PhoneTab = (typeof phoneTabs)[number]
 
 /**
@@ -311,7 +312,7 @@ function GroupDetails({ group }: { group: Group }) {
       <div
         role="group"
         aria-label={t('groupBalances.tabs.label')}
-        className="grid grid-cols-3 gap-0.5 rounded-xl bg-muted p-0.75 sm:hidden"
+        className="grid grid-cols-4 gap-0.5 rounded-xl bg-muted p-0.75 sm:hidden"
       >
         {phoneTabs.map((tab) => (
           <button
@@ -342,6 +343,7 @@ function GroupDetails({ group }: { group: Group }) {
             onSettleUp={onSettleUp}
             className={cn(onPhone('balances'))}
           />
+          <GroupSpending group={group} className={cn(onPhone('spending'))} />
           <GroupActivity group={group} className={cn(onPhone('activity'))} />
         </div>
       </div>

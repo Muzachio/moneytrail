@@ -852,8 +852,26 @@
       "label": "What to show",
       "expenses": "Expenses",
       "balances": "Balances",
-      "activity": "Activity"
+      "activity": "Activity",
+      "spending": "Spending"
     }
+  },
+  "groupSpending": {
+    "title": "Spending",
+    "allTime": "All time",
+    "previous": "Previous month",
+    "next": "Next month",
+    "loading": "Loading the spending…",
+    "loadFailed": "The spending could not be loaded.",
+    "total": "{{spending}} spent · your share {{share}}",
+    "empty": "Nothing spent in {{period}}.",
+    "emptyAllTime": "Nothing spent in this group yet.",
+    "byCategory": "Spending by category, {{period}}",
+    "byMonth": "By month",
+    "category": "Category",
+    "month": "Month",
+    "spent": "Spent",
+    "yourShare": "Your share"
   },
   "settleUp": {
     "button": "Settle up",

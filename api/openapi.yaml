@@ -1171,6 +1171,52 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/GroupNotFound'
+  /v1/groups/{id}/spending:
+    parameters:
+      - $ref: '#/components/parameters/GroupId'
+    get:
+      operationId: getGroupSpending
+      tags: [reports]
+      summary: Sum a group's spending by category or by month
+      description: |
+        What the group spent, in its currency, in one calendar month or since it began (`month`
+        absent), by category (docs/adr/0016-group-expense-categories.md) or by calendar month, and
+        the signed-in member's part of it (docs/adr/0017-group-spending-report.md).
+
+        Only expenses count. A payment between members moves no money out of the group, so it adds
+        nothing. Each expense counts as it is now: a reversed one not at all, and an edited one with
+        its corrected amount, category, day and split. A group's own category shows with its name and
+        icon now, archived or not.
+
+        `myShare` is what the signed-in member's part of the expenses adds up to, whoever paid them.
+        Anyone who is not a member now gets `404`, a former member included.
+      parameters:
+        - name: month
+          in: query
+          description: The calendar month, `YYYY-MM`. Since the group began when absent.
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+            example: '2026-11'
+        - name: groupBy
+          in: query
+          required: true
+          description: '`category` fills `categories`, `month` fills `months`.'
+          schema:
+            $ref: '#/components/schemas/ReportGrouping'
+      responses:
+        '200':
+          description: The group's spending and the member's share, and their breakdown.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupSpendingReport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/GroupNotFound'
   /v1/groups/{id}/mirror:
     parameters:
       - $ref: '#/components/parameters/GroupId'
@@ -3154,6 +3200,64 @@ components:
       type: string
       enum: [category, month]
       description: How a report breaks its totals down.
+    GroupSpendingReport:
+      type: object
+      required: [spending, myShare]
+      description: |
+        A group's spending in a month or since it began, and the signed-in member's part of it.
+        `categories` adds up to the totals, and so does `months` unless it was cut to the latest 24.
+      properties:
+        spending:
+          $ref: '#/components/schemas/Money'
+          description: What the group's expenses add up to, in its currency.
+        myShare:
+          $ref: '#/components/schemas/Money'
+          description: The signed-in member's part of those expenses, whoever paid them.
+        categories:
+          type: array
+          description: |
+            With `groupBy=category`: each category with spending, largest first; ties by the known
+            category's key, then by the group's category's id. Categories with no spending are left
+            out.
+          items:
+            $ref: '#/components/schemas/GroupCategorySpending'
+        months:
+          type: array
+          description: |
+            With `groupBy=month`: the asked month; or, since the group began, every month from the
+            first to the last one with an expense, oldest first, the ones with none at zero. At most
+            the latest 24 of those months.
+          items:
+            $ref: '#/components/schemas/GroupMonthSpending'
+    GroupCategorySpending:
+      type: object
+      required: [spending, myShare]
+      description: One category's part of a group's spending. It has `category` or `groupCategory`, one of them.
+      properties:
+        category:
+          $ref: '#/components/schemas/GroupExpenseCategory'
+          description: A category the app knows.
+        groupCategory:
+          $ref: '#/components/schemas/GroupCategoryLabel'
+          description: A category of the group's own, with its name and icon now.
+        spending:
+          $ref: '#/components/schemas/Money'
+          description: Above zero.
+        myShare:
+          $ref: '#/components/schemas/Money'
+          description: The signed-in member's part of it; zero when they had no part.
+    GroupMonthSpending:
+      type: object
+      required: [month, spending, myShare]
+      properties:
+        month:
+          type: string
+          description: The calendar month, `YYYY-MM`.
+          example: '2026-11'
+        spending:
+          $ref: '#/components/schemas/Money'
+        myShare:
+          $ref: '#/components/schemas/Money'
     IncomeAllocation:
       type: object
       required: [income, spending, invested, saved, savingsAccounts]
