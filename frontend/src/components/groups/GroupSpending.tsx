@@ -75,7 +75,10 @@ export function GroupSpending({
           >
             <ChevronLeft aria-hidden />
           </Button>
-          <span className="font-medium capitalize" aria-live="polite">
+          <span
+            className="inline-block font-medium first-letter:uppercase"
+            aria-live="polite"
+          >
             {period}
           </span>
           <Button
@@ -143,17 +146,17 @@ function CategoryTable({
   const largest: Money = categories[0].spending
 
   return (
-    <table className="w-full border-collapse text-left">
+    <table className="w-full table-fixed border-collapse text-left">
       <caption className="sr-only">{caption}</caption>
       <thead className="text-xs text-muted-foreground">
         <tr>
           <th scope="col" className="pb-1.5 font-medium">
             {t('groupSpending.category')}
           </th>
-          <th scope="col" className="pb-1.5 text-right font-medium">
+          <th scope="col" className="w-[5.25rem] pb-1.5 text-right font-medium">
             {t('groupSpending.spent')}
           </th>
-          <th scope="col" className="pb-1.5 text-right font-medium">
+          <th scope="col" className="w-[5rem] pb-1.5 text-right font-medium">
             {t('groupSpending.yourShare')}
           </th>
         </tr>
@@ -210,7 +213,7 @@ function MonthTable({ months }: { months: GroupMonthSpending[] }) {
   const language = i18n.resolvedLanguage ?? 'en'
 
   return (
-    <table className="w-full border-collapse text-left">
+    <table className="w-full table-fixed border-collapse text-left">
       <caption className="pb-1.5 text-left text-[13px] font-semibold">
         {t('groupSpending.byMonth')}
       </caption>
@@ -219,10 +222,10 @@ function MonthTable({ months }: { months: GroupMonthSpending[] }) {
           <th scope="col" className="pb-1.5 font-medium">
             {t('groupSpending.month')}
           </th>
-          <th scope="col" className="pb-1.5 text-right font-medium">
+          <th scope="col" className="w-[5.25rem] pb-1.5 text-right font-medium">
             {t('groupSpending.spent')}
           </th>
-          <th scope="col" className="pb-1.5 text-right font-medium">
+          <th scope="col" className="w-[5rem] pb-1.5 text-right font-medium">
             {t('groupSpending.yourShare')}
           </th>
         </tr>
@@ -231,7 +234,10 @@ function MonthTable({ months }: { months: GroupMonthSpending[] }) {
         {/* Newest first, as the group's lists are. */}
         {months.toReversed().map((row) => (
           <tr key={row.month}>
-            <th scope="row" className="py-1 pr-3 font-normal capitalize">
+            <th
+              scope="row"
+              className="py-1 pr-3 font-normal first-letter:uppercase"
+            >
               {formatMonth(row.month, language)}
             </th>
             <td className="py-1 pl-2 text-right whitespace-nowrap tabular-nums">
