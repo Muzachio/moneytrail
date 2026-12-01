@@ -71,7 +71,7 @@ class GroupSpendingApiTests extends PostgresIntegrationTest {
         body.extractingPath("$.categories[1].category").isEqualTo("groceries");
         body.extractingPath("$.categories[1].myShare.amountMinor").isEqualTo(4000);
         body.extractingPath("$.categories.length()").isEqualTo(2);
-        body.extractingPath("$.months").isNull();
+        body.doesNotHavePath("$.months");
 
         var joaoView = assertThat(spending(joao, "category", "2026-11")).bodyJson();
         joaoView.extractingPath("$.myShare.amountMinor").isEqualTo(47000);
@@ -94,7 +94,7 @@ class GroupSpendingApiTests extends PostgresIntegrationTest {
         byMonth.extractingPath("$.months[*].month").isEqualTo(List.of("2026-08", "2026-09", "2026-10", "2026-11"));
         byMonth.extractingPath("$.months[*].spending.amountMinor").isEqualTo(List.of(2000, 0, 4000, 90000));
         byMonth.extractingPath("$.months[*].myShare.amountMinor").isEqualTo(List.of(0, 0, 2000, 45000));
-        byMonth.extractingPath("$.categories").isNull();
+        byMonth.doesNotHavePath("$.categories");
 
         var oneMonth = assertThat(spending(ana, "month", "2026-09")).bodyJson();
         oneMonth.extractingPath("$.months[*].month").isEqualTo(List.of("2026-09"));
@@ -148,7 +148,7 @@ class GroupSpendingApiTests extends PostgresIntegrationTest {
         body.extractingPath("$.categories[0].groupCategory.id").isEqualTo(culture.toString());
         body.extractingPath("$.categories[0].groupCategory.name").isEqualTo("Culture");
         body.extractingPath("$.categories[0].groupCategory.icon").isEqualTo("ticket");
-        body.extractingPath("$.categories[0].category").isNull();
+        body.doesNotHavePath("$.categories[0].category");
         body.extractingPath("$.categories[0].spending.amountMinor").isEqualTo(2400);
         body.extractingPath("$.categories[1].category").isEqualTo("food");
     }
