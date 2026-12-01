@@ -120,6 +120,13 @@ class GroupCategoriesApiTests extends PostgresIntegrationTest {
                 create(ana, group, "{\"name\": \"phone AND internet\"}"),
                 HttpStatus.CONFLICT,
                 "group_category_name_known");
+        // In Portuguese too, accents aside, whatever language the client shows.
+        for (String name : List.of("Supermercado", "ALIMENTACAO", "cuidados   pessoais")) {
+            assertProblem(
+                    create(ana, group, "{\"name\": \"%s\"}".formatted(name)),
+                    HttpStatus.CONFLICT,
+                    "group_category_name_known");
+        }
         UUID culture = idOf(create(ana, group, "{\"name\": \"Culture\"}"));
         assertProblem(
                 update(ana, group, culture, "{\"name\": \"Travel\"}"),

@@ -4,6 +4,7 @@ import io.github.muzachio.moneytrail.groups.ExpenseCategory;
 import io.github.muzachio.moneytrail.groups.KnownExpenseCategory;
 import io.github.muzachio.moneytrail.groups.internal.GroupStore.Row;
 import io.github.muzachio.moneytrail.shared.TypedText;
+import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -104,25 +105,36 @@ class GroupCategories {
     }
 
     /**
-     * Spaces around it removed, and not one of the names the app knows, compared with their English
-     * names as the API keeps a person's known names (V12): the app recognises them in the language it
-     * shows and picks the known category without asking. Their uniqueness among the group's active
-     * categories is the unique index's to check, which also holds when two members create the same
-     * name at once.
+     * Spaces around it removed, and not one of the names the app knows in either of its languages,
+     * compared as the app compares what a person types: case, accents and repeated spaces aside, so
+     * "SUPERMERCADO" and "Alimentacao" are taken too. The app also picks the known category itself when
+     * its name is typed in the language it shows; this holds for any client and any language. Their
+     * uniqueness among the group's active categories is the unique index's to check, which also holds
+     * when two members create the same name at once.
      */
     private static String checkedName(String name) {
         String stripped = TypedText.strip(name);
         if (stripped.isEmpty()) {
             throw GroupCategoryException.badRequest("A category needs a name.");
         }
-        String lower = stripped.toLowerCase(Locale.ROOT);
+        String typed = comparable(stripped);
         Arrays.stream(KnownExpenseCategory.values())
-                .filter(category -> category.english().toLowerCase(Locale.ROOT).equals(lower))
+                .filter(category -> comparable(category.english()).equals(typed)
+                        || comparable(category.portuguese()).equals(typed))
                 .findFirst()
                 .ifPresent(category -> {
                     throw GroupCategoryException.nameKnown(category.key());
                 });
         return stripped;
+    }
+
+    /** As the frontend's {@code comparable}: no accents, lower case, single spaces. */
+    static String comparable(String name) {
+        return Normalizer.normalize(name, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("\\s+", " ")
+                .strip();
     }
 
     private static OwnCategory named(Supplier<OwnCategory> write) {

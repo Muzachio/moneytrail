@@ -20,44 +20,46 @@ import java.util.Optional;
  * never shows two known categories alike.
  */
 public enum KnownExpenseCategory {
-    HOUSING("housing", "Housing", "house"),
-    FOOD("food", "Food", "utensils"),
-    TRANSPORT("transport", "Transport", "tram-front"),
-    BILLS("bills", "Bills", "receipt"),
-    SHOPPING("shopping", "Shopping", "shopping-bag"),
-    LEISURE("leisure", "Leisure", "ticket"),
-    HEALTH("health", "Health", "heart"),
-    OTHER("other", "Other", "tag"),
-    GROCERIES("groceries", "Groceries", "shopping-cart"),
-    RESTAURANTS("restaurants", "Restaurants", "utensils-crossed"),
-    RENT("rent", "Rent", "key-round"),
-    CONDO_FEES("condo-fees", "Condo fees", "building"),
-    ELECTRICITY("electricity", "Electricity", "zap"),
-    WATER("water", "Water", "droplet"),
-    GAS("gas", "Gas", "flame"),
-    PHONE_INTERNET("phone-internet", "Phone and internet", "smartphone"),
-    SUBSCRIPTIONS("subscriptions", "Subscriptions", "repeat"),
-    FUEL("fuel", "Fuel", "fuel"),
-    TOLLS("tolls", "Tolls", "car"),
-    INSURANCE("insurance", "Insurance", "shield"),
-    PHARMACY("pharmacy", "Pharmacy", "pill"),
-    PERSONAL_CARE("personal-care", "Personal care", "sparkles"),
-    CLOTHES("clothes", "Clothes", "shirt"),
-    GYM("gym", "Gym", "dumbbell"),
-    EDUCATION("education", "Education", "graduation-cap"),
-    KIDS("kids", "Kids", "baby"),
-    PETS("pets", "Pets", "paw-print"),
-    TRAVEL("travel", "Travel", "plane"),
-    GIFTS_GIVEN("gifts-given", "Gifts", "gift"),
-    TAXES("taxes", "Taxes", "landmark");
+    HOUSING("housing", "Housing", "Casa", "house"),
+    FOOD("food", "Food", "Alimentação", "utensils"),
+    TRANSPORT("transport", "Transport", "Transportes", "tram-front"),
+    BILLS("bills", "Bills", "Faturas", "receipt"),
+    SHOPPING("shopping", "Shopping", "Compras", "shopping-bag"),
+    LEISURE("leisure", "Leisure", "Lazer", "ticket"),
+    HEALTH("health", "Health", "Saúde", "heart"),
+    OTHER("other", "Other", "Outros", "tag"),
+    GROCERIES("groceries", "Groceries", "Supermercado", "shopping-cart"),
+    RESTAURANTS("restaurants", "Restaurants", "Restaurantes", "utensils-crossed"),
+    RENT("rent", "Rent", "Renda", "key-round"),
+    CONDO_FEES("condo-fees", "Condo fees", "Condomínio", "building"),
+    ELECTRICITY("electricity", "Electricity", "Luz", "zap"),
+    WATER("water", "Water", "Água", "droplet"),
+    GAS("gas", "Gas", "Gás", "flame"),
+    PHONE_INTERNET("phone-internet", "Phone and internet", "Telecomunicações", "smartphone"),
+    SUBSCRIPTIONS("subscriptions", "Subscriptions", "Subscrições", "repeat"),
+    FUEL("fuel", "Fuel", "Combustível", "fuel"),
+    TOLLS("tolls", "Tolls", "Portagens", "car"),
+    INSURANCE("insurance", "Insurance", "Seguros", "shield"),
+    PHARMACY("pharmacy", "Pharmacy", "Farmácia", "pill"),
+    PERSONAL_CARE("personal-care", "Personal care", "Cuidados pessoais", "sparkles"),
+    CLOTHES("clothes", "Clothes", "Roupa", "shirt"),
+    GYM("gym", "Gym", "Ginásio", "dumbbell"),
+    EDUCATION("education", "Education", "Educação", "graduation-cap"),
+    KIDS("kids", "Kids", "Filhos", "baby"),
+    PETS("pets", "Pets", "Animais", "paw-print"),
+    TRAVEL("travel", "Travel", "Viagens", "plane"),
+    GIFTS_GIVEN("gifts-given", "Gifts", "Presentes", "gift"),
+    TAXES("taxes", "Taxes", "Impostos", "landmark");
 
     private final String key;
     private final String english;
+    private final String portuguese;
     private final String icon;
 
-    KnownExpenseCategory(String key, String english, String icon) {
+    KnownExpenseCategory(String key, String english, String portuguese, String icon) {
         this.key = key;
         this.english = english;
+        this.portuguese = portuguese;
         this.icon = icon;
     }
 
@@ -67,11 +69,16 @@ public enum KnownExpenseCategory {
     }
 
     /**
-     * Its name in English, as personal.internal.KnownName has it: a group's own category cannot take
-     * it, ignoring case (ADR-0016).
+     * Its name in English, as personal.internal.KnownName has it, and the app's translation. A group's
+     * own category can take neither of them (ADR-0016).
      */
     public String english() {
         return english;
+    }
+
+    /** Its name in European Portuguese, as the app shows it (frontend/src/i18n/locales/pt-PT.json). */
+    public String portuguese() {
+        return portuguese;
     }
 
     /** Its icon's name in the API's {@code CategoryIcon}, such as {@code utensils}. */

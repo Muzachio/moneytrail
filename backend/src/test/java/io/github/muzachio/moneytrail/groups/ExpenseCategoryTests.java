@@ -6,12 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import io.github.muzachio.moneytrail.shared.Money;
 import io.github.muzachio.moneytrail.shared.api.model.CategoryIcon;
 import io.github.muzachio.moneytrail.shared.api.model.GroupExpenseCategory;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.Currency;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -48,6 +50,27 @@ class ExpenseCategoryTests {
         }
         assertThat(Arrays.stream(KnownExpenseCategory.values()).map(KnownExpenseCategory::icon))
                 .doesNotHaveDuplicates();
+    }
+
+    /**
+     * The names a group's own category cannot take are the ones the app shows, in both its languages:
+     * the frontend's translations of each key (#132).
+     */
+    @Test
+    void hasTheNamesTheAppShowsInEachLanguage() {
+        JsonNode english = namesIn("en.json");
+        JsonNode portuguese = namesIn("pt-PT.json");
+        for (KnownExpenseCategory category : KnownExpenseCategory.values()) {
+            assertThat(category.english()).isEqualTo(english.get(category.key()).asString());
+            assertThat(category.portuguese())
+                    .isEqualTo(portuguese.get(category.key()).asString());
+        }
+    }
+
+    private JsonNode namesIn(String file) {
+        return json.readTree(Path.of("../frontend/src/i18n/locales", file).toFile())
+                .get("categories")
+                .get("names");
     }
 
     @Test

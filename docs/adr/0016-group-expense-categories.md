@@ -28,8 +28,8 @@ A group expense can use any of the thirty expense keys of `CategoryKey`, not onl
 (`GroupExpenseCategory` in the API). Their names are the ones the app already translates for personal
 categories, so groups add no translations.
 
-`groups` writes the thirty keys out itself (`KnownExpenseCategory`, with each one's English name and
-icon), as it wrote the eight: it cannot read `personal.internal.KnownName`, and `personal` already
+`groups` writes the thirty keys out itself (`KnownExpenseCategory`, with each one's English and
+Portuguese names and icon), as it wrote the eight: it cannot read `personal.internal.KnownName`, and `personal` already
 depends on `groups` for the mirror (ADR-0015), so the other way round would be a cycle. Moving the
 list to `shared` was considered and left out: `KnownName` carries ledger account kinds and only
 `personal` needs those. Instead a test in `personal.internal`, where both can be seen, fails when the
@@ -50,10 +50,12 @@ can now pick for their own categories too.
 - Names are unique among a group's active categories, ignoring case, through a partial unique index,
   so two members creating the same name at once cannot both succeed. An archived category frees its
   name, and restoring it fails while another active one has taken it.
-- A name cannot be one of the known names: the API compares it with their English names, ignoring
-  case, and answers `group_category_name_known`. The app recognises the names in the language it is
-  showing and picks the known category without asking, as it does for personal categories (V12):
-  the API keeps no translations.
+- A name cannot be one of the known names, in either of the app's languages: the API compares it
+  with their English and Portuguese names, ignoring case, accents and repeated spaces, and answers
+  `group_category_name_known`, whatever language the client shows. For that `KnownExpenseCategory`
+  keeps both names, and a test fails when they differ from the frontend's translations. The app
+  also recognises the names in the language it is showing and picks the known category without
+  asking.
 - An archived category keeps its expenses, but new expenses and corrections cannot pick it. An
   expense that picks a category holds a share lock on its row until it commits, so archiving it
   waits instead of slipping in between the check and the insert.

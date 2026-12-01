@@ -1761,9 +1761,9 @@ components:
         - `group_category_name_taken`: another active category of the group already has this name,
           ignoring case. Archived categories do not count.
         - `group_category_name_known`: the name is one of the categories the app knows
-          (`GroupExpenseCategory`), compared ignoring case with its English name: pick that one
-          instead. The app also recognises the names in the language it is showing and picks the
-          known category without asking the API.
+          (`GroupExpenseCategory`), in English or in Portuguese, compared ignoring case, accents
+          and repeated spaces: pick that one instead. The app also recognises the names in the
+          language it is showing and picks the known category without asking the API.
         - `group_archived`: an archived group takes no new categories and no changes to them until
           it is restored.
       content:
