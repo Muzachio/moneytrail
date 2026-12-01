@@ -23,6 +23,13 @@ class GroupMembershipCheck implements GroupMembership {
     }
 
     @Override
+    public GroupLedger ledger(UUID groupId, UUID userId) {
+        GroupStore.Row group =
+                store.findForMember(groupId, userId, Lock.NONE).orElseThrow(() -> GroupException.notFound(groupId));
+        return new GroupLedger(group.ledgerId(), group.currency());
+    }
+
+    @Override
     public MemberAccount memberAccount(UUID groupId, UUID userId) {
         GroupStore.Row group =
                 store.findForMember(groupId, userId, Lock.NONE).orElseThrow(() -> GroupException.notFound(groupId));

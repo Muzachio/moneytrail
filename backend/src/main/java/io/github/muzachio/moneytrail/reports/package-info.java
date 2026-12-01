@@ -1,6 +1,8 @@
 /**
  * Read-side queries for the dashboard: the sums of a user's income and spending by category and by
- * month. It reads the ledger's tables with SQL and never writes them (ADR-0011).
+ * month. It reads the ledger's tables with SQL and never writes them (ADR-0011). A group's spending
+ * (#133) also reads the {@code groups} module's expense tables, which only that module writes
+ * (ADR-0017).
  */
 @ApplicationModule(displayName = "Reports")
 @NullMarked

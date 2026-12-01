@@ -402,6 +402,106 @@ export function fakeGroupExpenses(
       return { status: 201, data: copy(version) }
     },
 
+    /**
+     * `GET /v1/groups/{id}/spending` (#133): the expenses in effect of `month`, or of every month,
+     * summed by category or by month with `me`'s shares, as the API does it.
+     */
+    spending(
+      group: Group,
+      query: { month?: string; groupBy?: 'category' | 'month' },
+      me: string | undefined,
+    ): FakeAnswer {
+      const currency = group.currency
+      const money = (amountMinor: number) => ({ amountMinor, currency })
+      const expenses = state.versions.filter(
+        (version) =>
+          version.groupId === group.id &&
+          !version.reversed &&
+          (query.month === undefined ||
+            version.occurredOn.startsWith(query.month)),
+      )
+      const mine = (expense: TestExpense) =>
+        expense.split.members.find(({ userId }) => userId === me)?.share
+          .amountMinor ?? 0
+      const spending = expenses.reduce(
+        (sum, e) => sum + e.amount.amountMinor,
+        0,
+      )
+      const myShare = expenses.reduce((sum, e) => sum + mine(e), 0)
+      if (query.groupBy === 'month') {
+        const months = [
+          ...new Set(expenses.map((e) => e.occurredOn.slice(0, 7))),
+        ].sort()
+        const all =
+          query.month !== undefined
+            ? [query.month]
+            : months.length === 0
+              ? []
+              : monthsBetween(months[0], months[months.length - 1])
+        return {
+          status: 200,
+          data: {
+            spending: money(spending),
+            myShare: money(myShare),
+            months: all.map((month) => {
+              const of = expenses.filter((e) => e.occurredOn.startsWith(month))
+              return {
+                month,
+                spending: money(
+                  of.reduce((s, e) => s + e.amount.amountMinor, 0),
+                ),
+                myShare: money(of.reduce((s, e) => s + mine(e), 0)),
+              }
+            }),
+          },
+        }
+      }
+      const byCategory = new Map<
+        string,
+        {
+          category?: GroupExpense['category']
+          groupCategory?: GroupExpense['groupCategory']
+          spending: number
+          myShare: number
+        }
+      >()
+      for (const expense of expenses) {
+        const own = expense.groupCategory
+        const key = own ? `own:${own.id}` : `key:${expense.category}`
+        const now = own
+          ? state.categories.find(({ id }) => id === own.id)
+          : undefined
+        const part = byCategory.get(key) ?? {
+          ...(own
+            ? {
+                groupCategory: now
+                  ? { id: now.id, name: now.name, icon: now.icon }
+                  : own,
+              }
+            : { category: expense.category }),
+          spending: 0,
+          myShare: 0,
+        }
+        part.spending += expense.amount.amountMinor
+        part.myShare += mine(expense)
+        byCategory.set(key, part)
+      }
+      return {
+        status: 200,
+        data: {
+          spending: money(spending),
+          myShare: money(myShare),
+          categories: [...byCategory.values()]
+            .sort((a, b) => b.spending - a.spending)
+            .map(({ spending: total, myShare: share, ...category }) => ({
+              ...category,
+              spending: money(total),
+              myShare: money(share),
+            })),
+        },
+      }
+    },
+
     categories(group: Group): FakeAnswer {
       return {
         status: 200,
@@ -517,5 +617,23 @@ export function fakeGroupExpenses(
       }
       return { status: 200, data: detail(correction ?? version) }
     },
+  }
+}
+
+/** Every month from `first` to `last`, both `YYYY-MM`, oldest first. */
+function monthsBetween(first: string, last: string): string[] {
+  const months: string[] = []
+  let [year, month] = first.split('-').map(Number)
+  for (;;) {
+    const text = `${year}-${String(month).padStart(2, '0')}`
+    months.push(text)
+    if (text === last) {
+      return months
+    }
+    month += 1
+    if (month === 13) {
+      month = 1
+      year += 1
+    }
   }
 }

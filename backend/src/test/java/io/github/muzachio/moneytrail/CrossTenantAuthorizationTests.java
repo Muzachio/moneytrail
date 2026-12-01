@@ -376,6 +376,11 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             entry(
                     "listGroupActivity path.id",
                     new Case(Kind.GROUP, (f, by, id) -> get("/v1/groups/" + id + "/activity", by.id()))),
+            entry(
+                    "getGroupSpending path.id",
+                    new Case(
+                            Kind.GROUP,
+                            (f, by, id) -> get("/v1/groups/" + id + "/spending?groupBy=category", by.id()))),
             // Paying someone who is in no group: a member of the group in the path gets member_not_found.
             entry(
                     "createSettlement path.id",

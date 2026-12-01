@@ -73,7 +73,12 @@ type Init = {
       settlementId?: string
       categoryId?: string
     }
-    query?: { cursor?: string; limit?: number }
+    query?: {
+      cursor?: string
+      limit?: number
+      month?: string
+      groupBy?: 'category' | 'month'
+    }
   }
   body?: unknown
 }
@@ -167,6 +172,12 @@ export function fakeGroups(
       case '/v1/groups/{id}/categories': {
         const group = find(id)
         return group ? expensesFake.categories(group) : notFound
+      }
+      case '/v1/groups/{id}/spending': {
+        const group = find(id)
+        return group
+          ? expensesFake.spending(group, init?.params?.query ?? {}, me?.userId)
+          : notFound
       }
       case '/v1/groups/{id}/balances': {
         const group = find(id)
