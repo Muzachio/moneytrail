@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   UserPlus,
+  Tags,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,6 +26,7 @@ import { GroupActivity } from '@/components/groups/GroupActivity'
 import { GroupBalances, MyBalanceCard } from '@/components/groups/GroupBalances'
 import { GroupEntries } from '@/components/groups/GroupEntries'
 import { GroupExpenseDialog } from '@/components/groups/GroupExpenseDialog'
+import { GroupCategoriesDialog } from '@/components/groups/GroupCategoriesDialog'
 import { GroupMirrorDialog } from '@/components/groups/GroupMirrorDialog'
 import { InvitePeopleDialog } from '@/components/groups/InvitePeopleDialog'
 import { SettleUpDialog } from '@/components/groups/SettleUpDialog'
@@ -119,6 +121,7 @@ function GroupDetails({ group }: { group: Group }) {
   const [inviteOpener, setInviteOpener] = useState<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [mirroring, setMirroring] = useState(false)
+  const [categorizing, setCategorizing] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [adding, setAdding] = useState(false)
   const [addOpener, setAddOpener] = useState<HTMLElement | null>(null)
@@ -239,6 +242,12 @@ function GroupDetails({ group }: { group: Group }) {
                 <BookUser aria-hidden />
                 {t('groupMirror.menu')}
               </DropdownMenuItem>
+              {!group.archived && (
+                <DropdownMenuItem onSelect={() => setCategorizing(true)}>
+                  <Tags aria-hidden />
+                  {t('groupCategories.menu')}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onSelect={() => setRenaming(true)}>
                 <Pencil aria-hidden />
                 {t('group.rename')}
@@ -367,6 +376,12 @@ function GroupDetails({ group }: { group: Group }) {
         open={mirroring}
         onOpenChange={setMirroring}
         opener={menuButton}
+      />
+      <GroupCategoriesDialog
+        group={group}
+        open={categorizing}
+        onOpenChange={setCategorizing}
+        returnFocusTo={menuButton}
       />
       <NameDialog
         open={renaming}

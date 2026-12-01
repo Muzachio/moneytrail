@@ -53,6 +53,7 @@ class GroupExpenses {
     private final GroupStore groupStore;
     private final ExpenseStore store;
     private final SettlementStore settlementStore;
+    private final GroupCategories categories;
     private final LedgerService ledger;
     private final ApplicationEventPublisher events;
 
@@ -61,12 +62,14 @@ class GroupExpenses {
             GroupStore groupStore,
             ExpenseStore store,
             SettlementStore settlementStore,
+            GroupCategories categories,
             LedgerService ledger,
             ApplicationEventPublisher events) {
         this.groups = groups;
         this.groupStore = groupStore;
         this.store = store;
         this.settlementStore = settlementStore;
+        this.categories = categories;
         this.ledger = ledger;
         this.events = events;
     }
@@ -77,16 +80,17 @@ class GroupExpenses {
      */
     Expense record(UUID userId, UUID groupId, NewExpense expense) {
         Row group = groups.forPosting(userId, groupId);
+        ExpenseCategory category = categories.forExpense(group, expense.category(), null);
         Split split = splitOf(expense, group);
         Map<UUID, UUID> accounts = lockMembers(group, people(expense, split), Set.of(), null);
         JournalEntry entry = ledger.post(entryOf(group, expense, split, accounts, userId));
         store.insertSplit(entry.id(), split);
-        store.insertCategory(entry.id(), expense.category());
+        store.insertCategory(entry.id(), category);
         events.publishEvent(new GroupExpenseAdded(
                 group.id(),
                 entry.id(),
                 entry.description(),
-                expense.category(),
+                category,
                 expense.amount(),
                 entry.occurredOn(),
                 expense.paidBy(),
@@ -97,7 +101,7 @@ class GroupExpenses {
                 expense.amount(),
                 entry.occurredOn(),
                 entry.description(),
-                expense.category(),
+                category,
                 expense.paidBy(),
                 split,
                 userId,
@@ -171,18 +175,19 @@ class GroupExpenses {
                     reversal.createdAt()));
             return historyOf(group, expenseId);
         }
+        ExpenseCategory category = categories.forExpense(group, replacement.category(), reversed.category());
         Split split = splitOf(replacement, group);
         Map<UUID, UUID> accounts = lockMembers(group, people(replacement, split), moved, expenseId);
         JournalEntry correction = reversing(
                 expenseId, () -> ledger.replace(expenseId, entryOf(group, replacement, split, accounts, userId)));
         store.insertSplit(correction.id(), split);
-        store.insertCategory(correction.id(), replacement.category());
+        store.insertCategory(correction.id(), category);
         events.publishEvent(new GroupExpenseEdited(
                 group.id(),
                 correction.id(),
                 expenseId,
                 correction.description(),
-                replacement.category(),
+                category,
                 replacement.amount(),
                 correction.occurredOn(),
                 replacement.paidBy(),

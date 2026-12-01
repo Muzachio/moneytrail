@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { type Day, dayHeading } from '@/lib/dates'
 import { apiErrorMessage } from '@/lib/forms'
 import {
-  groupCategoryName,
+  expenseCategoryName,
   memberNames,
   myPart,
   paidLine,
@@ -199,13 +199,11 @@ function ExpenseRow({
       >
         <span className="grid size-9 place-items-center rounded-full bg-muted text-foreground/75">
           <GroupCategoryIcon
-            category={expense.category}
+            category={expense}
             aria-hidden
             className="size-4"
           />
-          <span className="sr-only">
-            {groupCategoryName(expense.category, t)}
-          </span>
+          <span className="sr-only">{expenseCategoryName(expense, t)}</span>
         </span>
         <span className="min-w-0">
           <span className="flex min-w-0 items-center gap-2">

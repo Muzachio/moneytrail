@@ -332,7 +332,19 @@
       "dumbbell": "Dumbbell",
       "wrench": "Wrench",
       "piggy-bank": "Piggy bank",
-      "briefcase": "Briefcase"
+      "briefcase": "Briefcase",
+      "shopping-cart": "Shopping cart",
+      "utensils-crossed": "Crossed fork and knife",
+      "key-round": "Key",
+      "building": "Building",
+      "zap": "Lightning bolt",
+      "droplet": "Water drop",
+      "flame": "Flame",
+      "repeat": "Repeating arrows",
+      "shield": "Shield",
+      "pill": "Pill",
+      "sparkles": "Sparkles",
+      "landmark": "Public building"
     },
     "nameTaken": {
       "EXPENSE": "You already have an expense category with this name.",
@@ -692,7 +704,9 @@
       "shares_one": "{{count}} share",
       "shares_other": "{{count}} shares",
       "submit": "Add expense",
-      "editNote": "When you save, the original is reversed and the corrected expense recorded. Both stay in the trail."
+      "editNote": "When you save, the original is reversed and the corrected expense recorded. Both stay in the trail.",
+      "more": "More",
+      "fewer": "Fewer"
     },
     "status": {
       "addsUp": "Adds up to {{amount}}",
@@ -740,6 +754,21 @@
       "meta": "{{name}} · {{when}}",
       "note": "Edits never overwrite history: the original is reversed and the corrected expense recorded. Any member can do it, and the trail shows who."
     }
+  },
+  "groupCategories": {
+    "menu": "Categories",
+    "title": "Group categories",
+    "lead": "For what the app's list does not have. Every member of the group sees them and can use them.",
+    "loading": "Loading the group's categories…",
+    "loadFailed": "Could not load the group's categories.",
+    "none": "No categories of the group's own yet.",
+    "new": "New group category",
+    "nameTaken": "This group already has a category with this name.",
+    "nameKnown": "The app already has a category with this name: pick it from the list.",
+    "archiveHint": "No longer offered for new expenses. Its expenses keep it.",
+    "archiveFailed": "Could not archive {{name}}.",
+    "restoreFailed": "Could not restore {{name}}.",
+    "archivedTitle": "Archived categories ({{count}})"
   },
   "invites": {
     "title": "Invite people",

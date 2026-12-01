@@ -7,6 +7,10 @@ import type {
   NewGroup,
   Profile,
 } from '@/api/groups'
+import type {
+  GroupCategoryUpdate,
+  NewGroupCategory,
+} from '@/api/groupCategories'
 import type { NewGroupExpense } from '@/api/groupExpenses'
 import type { NewSettlement } from '@/api/groupSettlements'
 import type { CurrentUser } from '@/api/session'
@@ -14,6 +18,7 @@ import type { Money } from '@/lib/money'
 import {
   fakeGroupExpenses,
   type TestExpense,
+  type TestGroupCategory,
   type TestSettlement,
 } from './fakeGroupExpenses'
 import { fakeSettlements, type TestActivity } from './fakeSettlements'
@@ -66,6 +71,7 @@ type Init = {
       inviteId?: string
       expenseId?: string
       settlementId?: string
+      categoryId?: string
     }
     query?: { cursor?: string; limit?: number }
   }
@@ -86,6 +92,7 @@ export function fakeGroups(
   settlements: TestSettlement[] = [],
   activity: TestActivity[] = [],
   formerMembers: Profile[] = [],
+  groupCategories: TestGroupCategory[] = [],
 ) {
   const state = {
     groups: groups.map((group) => ({ ...group })),
@@ -93,7 +100,7 @@ export function fakeGroups(
     /** Groups the person is not in (yet): what an invite to someone else's group leads to. */
     others: [] as TestGroup[],
   }
-  const expensesFake = fakeGroupExpenses(expenses, settlements)
+  const expensesFake = fakeGroupExpenses(expenses, settlements, groupCategories)
   const settlementsFake = fakeSettlements(
     expensesFake.state,
     activity,
@@ -157,6 +164,10 @@ export function fakeGroups(
           ? expensesFake.detail(group, init?.params?.path?.expenseId)
           : notFound
       }
+      case '/v1/groups/{id}/categories': {
+        const group = find(id)
+        return group ? expensesFake.categories(group) : notFound
+      }
       case '/v1/groups/{id}/balances': {
         const group = find(id)
         return group ? settlementsFake.balances(group) : notFound
@@ -218,6 +229,12 @@ export function fakeGroups(
         const group = find(id)
         return group
           ? expensesFake.create(group, init.body as NewGroupExpense, me!.userId)
+          : notFound
+      }
+      case '/v1/groups/{id}/categories': {
+        const group = find(id)
+        return group
+          ? expensesFake.createCategory(group, init.body as NewGroupCategory)
           : notFound
       }
       case '/v1/groups/{id}/expenses/{expenseId}/reverse': {
@@ -328,6 +345,16 @@ export function fakeGroups(
   }
 
   function patch(path: string, init: Init): FakeAnswer | undefined {
+    if (path === '/v1/groups/{id}/categories/{categoryId}') {
+      const group = find(init.params?.path?.id)
+      return group
+        ? expensesFake.updateCategory(
+            group,
+            init.params?.path?.categoryId,
+            init.body as GroupCategoryUpdate,
+          )
+        : notFound
+    }
     if (path !== '/v1/groups/{id}') {
       return undefined
     }

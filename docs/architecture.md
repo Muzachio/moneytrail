@@ -257,15 +257,20 @@ leaves only with a balance of zero, and an expense that moves the balance of som
 no longer be edited or reversed. Who pays and who is in a split must be members now: anyone else
 answers like an unknown member (`member_not_found`).
 
-Each expense also says what it was for: one of the eight default expense categories' keys
-(`housing`, `food`, `transport`, `bills`, `shopping`, `leisure`, `health`, `other`), so the app
-shows it with the same name and icon as a person's own category. It is a label that `groups` keeps
-in `expense_categories`, one row per version like the split, and not a ledger account: an
-`EXPENSE` account in a group's ledger would break the rule that its entries post only to members'
-accounts, which is what keeps their balances adding up to zero. `groups` writes the eight keys out
-itself (`ExpenseCategory`, in its API because the expense events carry it) rather than reading
-`personal`'s categories, which it must not depend on. An edit can change the category, and the
-trail shows each version's.
+Each expense also says what it was for ([ADR-0016](adr/0016-group-expense-categories.md)): one of
+the thirty expense categories the app knows (every expense key of `CategoryKey`, from `housing` to
+`taxes`, which the app shows in each person's language), or one of the group's own, which any member
+creates for what the list lacks ("Culture") and can rename, give another icon, archive and restore.
+A group's own names are unique among its active categories, ignoring case, and cannot be one of the
+known names. Each known category has a fixed icon of its own; a group's own has the one picked for
+it. A category is a label that `groups` keeps in `expense_categories`, one row per version like the
+split (a key, or the id of a row of `group_categories`), and not a ledger account: an `EXPENSE`
+account in a group's ledger would break the rule that its entries post only to members' accounts,
+which is what keeps their balances adding up to zero. `groups` writes the known keys out itself
+(`KnownExpenseCategory`, in its API because the expense events carry it) rather than reading
+`personal`'s names, which it must not depend on; a test where both can be seen keeps them equal. An
+edit can change the category, and the trail shows each version's: an expense shows a group's
+category with its name and icon now, while the activity feed keeps the ones it had at the time.
 
 A settlement posts exactly what an expense that one member paid for one other member posts, so the
 postings cannot tell the two apart: an expense has its split, and a settlement has a row of its own
@@ -381,11 +386,15 @@ group_invites    (id uuid pk, group_id, token_hash bytea unique, created_by, cre
                   expires_at, revoked_at)
 expense_splits   (entry_id fk, user_id, method text, input_value bigint, share_minor bigint,
                   pk(entry_id, user_id))  -- input_value: 1, the shares, basis points or the amount
-expense_categories (entry_id pk fk journal_entries, category text check in the 8 default expense keys)
+group_categories (id uuid pk, group_id fk, name, icon, created_by, created_at, archived_at,
+                  unique(group_id, lower(name)) where active)  -- a group's own categories
+expense_categories (entry_id pk fk journal_entries, category text check in the 30 known expense
+                  keys, group_category_id fk group_categories, one of the two)
 settlements      (entry_id pk fk journal_entries)  -- which entries of a group are settlements
 activity_items   (id uuid pk, group_id fk, kind, actor_id fk users, occurred_at, subject_id,
-                  what the item shows: group_name, description, category, amount_minor, currency,
-                  previous_description, previous_category, previous_amount_minor, paid_by,
+                  what the item shows: group_name, description, category or the group's own
+                  category (id, name, icon) as it was, amount_minor, currency, previous_description,
+                  previous_category or previous_group_category_…, previous_amount_minor, paid_by,
                   from_user_id, to_user_id, occurred_on;
                   unique(group_id, kind, subject_id, occurred_at))  -- activity's
 group_mirrors    (user_id, group_id, member_account_id fk accounts, account_id fk accounts unique,
@@ -438,6 +447,7 @@ GET              /v1/reports/income-allocation?from=&to=
 GET|POST         /v1/groups             GET|PATCH /v1/groups/{id}   POST /v1/groups/{id}/leave
 GET|POST         /v1/groups/{id}/invites        DELETE /v1/groups/{id}/invites/{inviteId}
 POST             /v1/invites/lookup · POST /v1/invites/accept   (token in the body, never the URL)
+GET|POST         /v1/groups/{id}/categories     PATCH /v1/groups/{id}/categories/{categoryId}
 GET|POST         /v1/groups/{id}/expenses       (the list: expenses and settlements)
 GET              /v1/groups/{id}/expenses/{expenseId}
 POST             /v1/groups/{id}/expenses/{expenseId}/reverse

@@ -8,10 +8,13 @@ import io.github.muzachio.moneytrail.shared.Money;
 import io.github.muzachio.moneytrail.shared.api.GroupActivityApi;
 import io.github.muzachio.moneytrail.shared.api.model.ActivityItem;
 import io.github.muzachio.moneytrail.shared.api.model.ActivityPage;
+import io.github.muzachio.moneytrail.shared.api.model.CategoryIcon;
+import io.github.muzachio.moneytrail.shared.api.model.GroupCategoryLabel;
 import io.github.muzachio.moneytrail.shared.api.model.GroupExpenseCategory;
 import io.github.muzachio.moneytrail.shared.api.model.Profile;
 import java.net.URI;
 import java.time.ZoneOffset;
+import java.util.Objects;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.ResponseEntity;
@@ -54,10 +57,12 @@ class ActivityController implements GroupActivityApi {
                         item.occurredAt().atOffset(ZoneOffset.UTC))
                 .groupName(item.groupName())
                 .description(item.description())
-                .category(toApi(item.category()))
+                .category(knownOf(item.category()))
+                .groupCategory(ownOf(item.category()))
                 .amount(toApi(item.amount()))
                 .previousDescription(item.previousDescription())
-                .previousCategory(toApi(item.previousCategory()))
+                .previousCategory(knownOf(item.previousCategory()))
+                .previousGroupCategory(ownOf(item.previousCategory()))
                 .previousAmount(toApi(item.previousAmount()))
                 .paidBy(item.paidBy())
                 .from(item.from())
@@ -74,8 +79,20 @@ class ActivityController implements GroupActivityApi {
         };
     }
 
-    private static @Nullable GroupExpenseCategory toApi(@Nullable ExpenseCategory category) {
-        return category == null ? null : GroupExpenseCategory.fromValue(category.key());
+    private static @Nullable GroupExpenseCategory knownOf(@Nullable ExpenseCategory category) {
+        String key = category == null ? null : category.key();
+        return key == null ? null : GroupExpenseCategory.fromValue(key);
+    }
+
+    /** A category of the group's own, with the name and icon it had when the item happened. */
+    private static @Nullable GroupCategoryLabel ownOf(@Nullable ExpenseCategory category) {
+        if (category == null || category.key() != null) {
+            return null;
+        }
+        return new GroupCategoryLabel(
+                Objects.requireNonNull(category.groupCategoryId()),
+                Objects.requireNonNull(category.name()),
+                CategoryIcon.fromValue(category.icon()));
     }
 
     private static io.github.muzachio.moneytrail.shared.api.model.@Nullable Money toApi(@Nullable Money money) {

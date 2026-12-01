@@ -15,7 +15,11 @@ import type { CurrentUser } from '@/api/session'
 import type { NewTransaction, Transaction } from '@/api/transactions'
 import type { GroupMirror, GroupMirrorSettings } from '@/api/groupMirror'
 import type { Profile } from '@/api/groups'
-import type { TestExpense, TestSettlement } from './fakeGroupExpenses'
+import type {
+  TestExpense,
+  TestGroupCategory,
+  TestSettlement,
+} from './fakeGroupExpenses'
 import type { TestActivity } from './fakeSettlements'
 import {
   type FakeAnswer,
@@ -143,6 +147,7 @@ type RequestInit = {
       inviteId?: string
       expenseId?: string
       settlementId?: string
+      categoryId?: string
     }
     header?: Record<string, string>
     query?: Record<string, string | number | undefined>
@@ -172,6 +177,7 @@ export function mockApi({
   settlements = [],
   activity = [],
   formerMembers = [],
+  groupCategories = [],
 }: {
   user?: CurrentUser | null
   accounts?: Account[]
@@ -183,6 +189,7 @@ export function mockApi({
   settlements?: TestSettlement[]
   activity?: TestActivity[]
   formerMembers?: Profile[]
+  groupCategories?: TestGroupCategory[]
 } = {}) {
   const state = {
     accounts: accounts.map((account) => ({ ...account })),
@@ -196,6 +203,7 @@ export function mockApi({
     settlements,
     activity,
     formerMembers,
+    groupCategories,
   )
   const ledger = fakeTransactions(
     transactions,

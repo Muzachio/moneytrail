@@ -105,12 +105,13 @@ describe('categoryIcon', () => {
   })
 
   it('offers the default categories’ icons first, then the rest', () => {
-    expect(categoryIconNames).toHaveLength(24)
+    // 24, and 12 more for the categories groups know (#132).
+    expect(categoryIconNames).toHaveLength(36)
     expect(categoryIconNames.slice(0, 3)).toEqual([
       'house',
       'utensils',
       'tram-front',
     ])
-    expect(new Set(categoryIconNames).size).toBe(24)
+    expect(new Set(categoryIconNames).size).toBe(36)
   })
 })
