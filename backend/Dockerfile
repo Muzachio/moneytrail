@@ -4,7 +4,7 @@
 #   docker build -f backend/Dockerfile -t moneytrail-backend .
 # Base images are pinned by digest; Renovate keeps the digests current.
 
-FROM eclipse-temurin:25-jdk-noble@sha256:4ddc1a8bdaf283421df5487411aff10b797ccf1e06a339041005114c8f489b5c AS build
+FROM eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c85534caf2322a2ae9156fc64ed263f3892f AS build
 WORKDIR /workspace
 COPY api/ api/
 COPY backend/ backend/
@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 # often), so an update only rebuilds and uploads the layers that changed.
 RUN java -Djarmode=tools -jar build/libs/moneytrail.jar extract --layers --destination /workspace/extracted
 
-FROM eclipse-temurin:25-jre-noble@sha256:f3dd0838e69b881cc382237d5901e74ae3705b1056ad964b2e0e523b174fef99
+FROM eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 # Ubuntu security fixes released after the base image was built: the CI scan fails on fixable
 # HIGH and CRITICAL vulnerabilities, and the base image is only rebuilt every few weeks.
 RUN apt-get update \
