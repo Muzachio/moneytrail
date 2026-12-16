@@ -46,8 +46,9 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 - [x] Cross-tenant authorization test suite
 - [x] Groups UI: groups list, invite and join, group page with expenses and the split dialog,
   balances, settle-up and activity, on desktop and phone
-- [ ] First 3 friends using it, and their feedback as issues (#99)
-- [ ] A real group (a trip, a shared house or dinners) using it for at least two weeks (#95)
+- [x] First 3 friends using it, and their feedback as issues (#99)
+- Moved to M3: a real group using it for at least two weeks with a settlement (#95 closed with
+  shorter real use, the goal continues in #149)
 
 ## M3 — Automation (v0.3)
 - [x] Design: automated transactions (ADR-0018), receipts from the fiscal QR code (ADR-0019),
@@ -65,6 +66,8 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
   and phone (#140, #142, #145, #148)
 - [ ] The maintainer and at least one friend using the automation for a month, and their feedback
   as issues (#149)
+- [ ] A real group (a trip, a shared house or dinners) using it for at least two weeks, with a
+  settlement (moved from M2 on 2026-12-16, #149)
 
 ## M4 — Depth (v0.4, future)
 - [ ] Multi-currency accounts, daily ECB rates, FX postings via a trading account
