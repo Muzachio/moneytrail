@@ -1,6 +1,7 @@
 package io.github.muzachio.moneytrail.personal.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
@@ -11,11 +12,15 @@ import io.github.muzachio.moneytrail.ledger.Account;
 import io.github.muzachio.moneytrail.ledger.AccountKind;
 import io.github.muzachio.moneytrail.ledger.LedgerOwner;
 import io.github.muzachio.moneytrail.ledger.LedgerService;
+import io.github.muzachio.moneytrail.personal.NewTransaction;
+import io.github.muzachio.moneytrail.personal.PersonalTransactions;
+import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.shared.Money;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
@@ -51,6 +56,9 @@ class TransactionsApiTests extends PostgresIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactions;
+
+    @Autowired
+    private PersonalTransactions automated;
 
     @Autowired
     private JdbcClient jdbc;
@@ -575,6 +583,57 @@ class TransactionsApiTests extends PostgresIntegrationTest {
                         .header("Idempotency-Key", newKey()))
                 .hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(entriesOf(ana)).isOne();
+    }
+
+    /** A transaction another module recorded says where from, in the list and in its detail (ADR-0018). */
+    @Test
+    void returnsTheOriginOfATransactionRecordedByAnotherModule() {
+        UUID receipt = UUID.randomUUID();
+        UUID groceries = recordAutomated(
+                new NewTransaction.Expense(food, checking, eur(830), LocalDate.parse(DAY), "Groceries"),
+                new TransactionOrigin(TransactionOrigin.Kind.RECEIPT, receipt));
+        UUID typed = record(ana, expense(food, checking, 1200, "Lunch"));
+
+        var detail = assertThat(get(ana, groceries)).hasStatus(HttpStatus.OK).bodyJson();
+        detail.extractingPath("$.transaction.origin")
+                .isEqualTo(Map.of("kind", "RECEIPT", "sourceId", receipt.toString()));
+        detail.extractingPath("$.transaction.description").isEqualTo("Groceries");
+        assertThat(get(ana, typed)).bodyJson().doesNotHavePath("$.transaction.origin");
+
+        MvcTestResult list = mvc.get()
+                .uri(TRANSACTIONS + "?month=" + DAY.substring(0, 7))
+                .with(user(ana.toString()))
+                .exchange();
+        assertThat(list).hasStatus(HttpStatus.OK);
+        assertThat(JsonPath.<List<Map<String, Object>>>read(bodyOf(list), "$.items"))
+                .extracting(item -> item.get("id"), item -> item.get("origin"))
+                .containsExactlyInAnyOrder(
+                        tuple(typed.toString(), null),
+                        tuple(groceries.toString(), Map.of("kind", "RECEIPT", "sourceId", receipt.toString())));
+    }
+
+    /** The receipt still belongs to the transaction after its amount was fixed. */
+    @Test
+    void anEditKeepsTheOrigin() {
+        UUID rule = UUID.randomUUID();
+        UUID rent = recordAutomated(
+                new NewTransaction.Expense(leisure, checking, eur(65000), LocalDate.parse(DAY), "Rent"),
+                new TransactionOrigin(TransactionOrigin.Kind.RECURRING_RULE, rule));
+
+        MvcTestResult edited = reverse(ana, rent, newKey(), correction(expense(food, checking, 70000, "Rent")));
+
+        var body = assertThat(edited).hasStatus(HttpStatus.OK).bodyJson();
+        body.extractingPath("$.transaction.edited").isEqualTo(true);
+        body.extractingPath("$.transaction.origin")
+                .isEqualTo(Map.of("kind", "RECURRING_RULE", "sourceId", rule.toString()));
+        assertThat(get(ana, rent))
+                .bodyJson()
+                .extractingPath("$.transaction.origin.sourceId")
+                .isEqualTo(rule.toString());
+    }
+
+    private UUID recordAutomated(NewTransaction transaction, TransactionOrigin origin) {
+        return Objects.requireNonNull(transactions.execute(status -> automated.record(ana, transaction, origin)));
     }
 
     /** One posting of a journal entry. */

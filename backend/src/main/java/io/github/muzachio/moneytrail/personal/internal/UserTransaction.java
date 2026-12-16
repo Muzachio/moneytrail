@@ -4,6 +4,7 @@ import io.github.muzachio.moneytrail.ledger.Account;
 import io.github.muzachio.moneytrail.ledger.AccountKind;
 import io.github.muzachio.moneytrail.ledger.JournalEntry;
 import io.github.muzachio.moneytrail.ledger.Posting;
+import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.personal.internal.GroupMirrorStore.EntryType;
 import io.github.muzachio.moneytrail.shared.Money;
 import java.time.Instant;
@@ -29,6 +30,7 @@ import org.jspecify.annotations.Nullable;
  * @param edited this version corrects an earlier one
  * @param reversed a later entry cancelled this version
  * @param group the group entry this records, when the mirror of a group recorded it
+ * @param origin what another module recorded it from (ADR-0018)
  */
 record UserTransaction(
         UUID id,
@@ -44,7 +46,8 @@ record UserTransaction(
         Instant recordedAt,
         boolean edited,
         boolean reversed,
-        @Nullable GroupLink group) {
+        @Nullable GroupLink group,
+        @Nullable TransactionOrigin origin) {
 
     enum Type {
         EXPENSE,
@@ -73,7 +76,27 @@ record UserTransaction(
                 recordedAt,
                 edited,
                 reversed,
-                link);
+                link,
+                origin);
+    }
+
+    UserTransaction withOrigin(TransactionOrigin origin) {
+        return new UserTransaction(
+                id,
+                type,
+                amount,
+                occurredOn,
+                description,
+                categoryId,
+                accountId,
+                fromAccountId,
+                toAccountId,
+                paid,
+                recordedAt,
+                edited,
+                reversed,
+                group,
+                origin);
     }
 
     /**
@@ -173,6 +196,7 @@ record UserTransaction(
                     entry.createdAt(),
                     entry.replacesEntryId() != null,
                     reversed,
+                    null,
                     null);
         }
     }

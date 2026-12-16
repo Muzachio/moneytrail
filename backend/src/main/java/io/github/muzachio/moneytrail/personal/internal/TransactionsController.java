@@ -1,6 +1,7 @@
 package io.github.muzachio.moneytrail.personal.internal;
 
 import io.github.muzachio.moneytrail.identity.SignedIn;
+import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.shared.Money;
 import io.github.muzachio.moneytrail.shared.api.TransactionsApi;
 import io.github.muzachio.moneytrail.shared.api.model.GroupEntryType;
@@ -13,6 +14,7 @@ import io.github.muzachio.moneytrail.shared.api.model.Transaction;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionAccountChange;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionDetail;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionGroupLink;
+import io.github.muzachio.moneytrail.shared.api.model.TransactionOriginKind;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionReversal;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionType;
 import java.time.YearMonth;
@@ -226,6 +228,16 @@ class TransactionsController implements TransactionsApi {
                 link.paid(toApi(paid));
             }
             body.group(link);
+        }
+        TransactionOrigin origin = transaction.origin();
+        if (origin != null) {
+            body.origin(new io.github.muzachio.moneytrail.shared.api.model.TransactionOrigin(
+                    switch (origin.kind()) {
+                        case RECEIPT -> TransactionOriginKind.RECEIPT;
+                        case RECURRING_RULE -> TransactionOriginKind.RECURRING_RULE;
+                        case IMPORT -> TransactionOriginKind.IMPORT;
+                    },
+                    origin.sourceId()));
         }
         return body;
     }

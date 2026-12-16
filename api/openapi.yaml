@@ -2441,6 +2441,29 @@ components:
             are reversed: the current version of a transaction never is.
         group:
           $ref: '#/components/schemas/TransactionGroupLink'
+        origin:
+          $ref: '#/components/schemas/TransactionOrigin'
+    TransactionOrigin:
+      type: object
+      required: [kind, sourceId]
+      description: |
+        Only on a transaction that the app recorded from something else
+        (docs/adr/0018-automated-transactions.md): a scanned receipt, a recurring rule or an imported
+        statement. It is otherwise an ordinary transaction, which the user edits and reverses as any
+        other; an edit's correction keeps the origin.
+      properties:
+        kind:
+          $ref: '#/components/schemas/TransactionOriginKind'
+        sourceId:
+          type: string
+          format: uuid
+          description: The id of the receipt, the recurring rule or the import it was recorded from.
+    TransactionOriginKind:
+      type: string
+      enum: [RECEIPT, RECURRING_RULE, IMPORT]
+      description: |
+        What a transaction was recorded from: a scanned `RECEIPT`, an occurrence of a
+        `RECURRING_RULE`, or a row of an `IMPORT`ed statement.
     TransactionGroupLink:
       type: object
       required: [groupId, groupAccountId, groupEntryId, type]
