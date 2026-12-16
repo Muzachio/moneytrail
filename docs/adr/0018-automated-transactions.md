@@ -32,6 +32,11 @@ code.
   (`@Transactional(propagation = MANDATORY)`). The automation module records through it and writes
   its own row (the receipt, the rule's occurrence, the import's row) in that same transaction, with
   the entry id it got back, so neither ever exists without the other.
+- A refusal is an exception, so it marks the transaction it crosses for rollback, and nothing can
+  be written in it afterwards. A caller that must keep something after a refusal (the recurring job
+  pausing a rule, an import marked failed) records in a transaction of its own (`REQUIRES_NEW` or a
+  `TransactionTemplate`), lets that one roll back, and writes the outcome in another. An endpoint
+  such as `POST /v1/invoices` needs nothing more: its request fails and answers the code.
 - `invoices`, `recurring` and `imports` depend on `personal`; `personal` depends on none of them.
   They never call `LedgerService` themselves: they would have to repeat every check, and `personal`
   would not read their entries back as transactions.
@@ -84,7 +89,8 @@ code.
   which records from that day on: a pause that ended in a burst of transactions would surprise the
   person.
 - An occurrence that can no longer be recorded (its account or category was archived) pauses the
-  rule with that reason instead of failing every night; the app shows why.
+  rule with that reason instead of failing every night, in a transaction after the refused one
+  (above); the app shows why.
 
 ### Scheduled work at 03:00 UTC
 The recurring job and the deletion of old import files (ADR-0021) run every day at 03:00 UTC with

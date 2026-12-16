@@ -63,7 +63,10 @@ statements into an account; this ADR says how the file is read, kept and recorde
   that is no longer waiting, and the rows' hashes are unique per account.
 - A refusal from `personal` (an account or category archived since the review) rolls back every
   row and leaves the import failed with that row and the code, to be fixed and confirmed again.
-  Only an unexpected error throws, so the outbox resubmits it within the hour (ADR-0014).
+  The refusal marks the transaction it is thrown in for rollback, so the rows are recorded in a
+  transaction of their own (`REQUIRES_NEW`), which the listener lets roll back, and the failed
+  state is written afterwards in the listener's transaction (ADR-0018). Only an unexpected error
+  throws out of the listener, so the outbox resubmits it within the hour (ADR-0014).
 - The import then shows its **report**: how many rows were recorded, skipped and refused. The file
   is deleted in the same transaction that records the rows, or when the import is discarded.
 
