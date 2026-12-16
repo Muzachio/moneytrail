@@ -8,8 +8,9 @@ MoneyTrail: personal and shared expense tracker on a double-entry ledger.
 Java 25 + Spring Boot 4 (Spring Modulith) backend, React + TypeScript frontend,
 PostgreSQL. Spec-first API in `api/openapi.yaml`.
 Build in roadmap order: a person's income and expenses through the month (M1), then
-groups (M2). Receipt QR scanning (M3) is a future feature: don't build it or its
-`invoices` module early.
+groups (M2), then automation (M3: receipts, recurring transactions, budgets, CSV import and
+export; ADR-0018 to ADR-0021). M3 code that changes the database waits until v0.2.0
+(#96) is released.
 
 ## Commands
 ```
@@ -85,9 +86,9 @@ included, so private data must never reach a commit.
 - Small, focused changes: one roadmap task per branch and PR.
 - Conventional Commits, in English: `<type>(<scope>): <Description>`.
   - Type in lowercase: `feat`, `fix`, `refactor`, `test`, `docs`, `build`, `ci`, `chore`, `perf`.
-  - Scope is a module (`ledger`, `personal`, `groups`, `activity`, `budgets`, `invoices`, `imports`,
-    `reports`, `identity`, `shared`) or `api`, `frontend`, `db`, `deploy`, `adr`, `deps`
-    (dependency updates).
+  - Scope is a module (`ledger`, `personal`, `groups`, `activity`, `invoices`, `recurring`,
+    `budgets`, `imports`, `reports`, `identity`, `shared`) or `api`, `frontend`, `db`, `deploy`,
+    `adr`, `deps` (dependency updates).
   - Description starts with a capital letter, imperative mood, no final period, first
     line ≤ 72 chars. Example: `feat(ledger): Add Money record with minor units`.
   - The body explains *why*. Breaking changes use `!` (`feat(api)!: …`) plus a

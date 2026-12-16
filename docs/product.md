@@ -19,9 +19,9 @@ One app where you:
 2. split expenses with friends in groups and settle up,
 3. log a purchase in two seconds by scanning the receipt's QR code.
 
-These are also the delivery phases, in this order. The first releases focus on the first
-one: recording a person's income and expenses through the month. Groups come next. The
-receipt QR scan is a future feature (v0.3), not part of the initial phases.
+These are also the delivery phases, in this order. The first release focused on the first
+one: recording a person's income and expenses through the month. Groups came next (v0.2).
+The receipt QR scan comes with the rest of the automation in v0.3.
 
 Under the hood it runs on a **double-entry ledger** built the way a payments company
 would build it: immutable entries, idempotent writes, safe concurrency.
@@ -54,16 +54,23 @@ would build it: immutable entries, idempotent writes, safe concurrency.
   balance) that clears all debts, and records settlements.
 - Optional: also record your share as a personal expense in one of your accounts.
 
-### v0.3 (future): automation
-- **Receipt QR scan (ATCUD):** scan the Portuguese fiscal QR code and get a prefilled
-  transaction (date, total, VAT). The app learns `merchant tax ID → name + category` per user.
-- **Recurring transactions** (rent, subscriptions), created by a background worker.
-- **Budgets** per category per month, with an email alert at 80% and 100%.
-- **CSV import** of bank statements: async job, column mapping, duplicate detection.
+### v0.3: automation
+- **Receipt QR scan:** scan the fiscal QR code of a Portuguese receipt and get a prefilled
+  transaction (date, total, tax). Invoices become expenses and credit notes a refund; a receipt
+  already recorded is flagged. Your own tax ID, which the code carries, never leaves the phone. The
+  app learns `merchant tax ID → name + category` for each person.
+- **Recurring transactions** (rent, salary, subscriptions): weekly, monthly or yearly, recorded on
+  their day by a daily job. Each one is an ordinary transaction you can edit or reverse.
+- **Budgets** per expense category per month, with the progress on the Summary and an email alert
+  at 80% and 100%, once per month. The email never shows an amount and can be turned off.
+- **CSV import** of bank statements into an account: column mapping remembered per account, rows
+  imported before skipped, likely duplicates left for you to decide, all rows recorded or none. The
+  file is deleted once imported, and after 7 days at most.
+- **CSV export** of your transactions, for a spreadsheet.
 
 ### v0.4 (future): depth
 - Multi-currency accounts and expenses (ECB reference rates), reports in a base currency.
-- Data export (JSON/CSV) and account deletion (GDPR).
+- Export of all your data (JSON) and account deletion (GDPR).
 - Domain events via transactional outbox; webhooks or notifications built on them.
 
 ## Out of scope (for now)

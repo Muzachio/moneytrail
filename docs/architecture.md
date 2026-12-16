@@ -8,8 +8,10 @@ A **modular monolith** in **Java 25 + Spring Boot 4**, with module boundaries en
 not microservices.
 
 This document describes the target design across all milestones. Features ship in the
-[roadmap](roadmap.md) order: a person's income and expenses first, then groups. Receipt
-QR scanning (`invoices`) and the other automation modules come later.
+[roadmap](roadmap.md) order: a person's income and expenses first, then groups, then the
+automation of M3 (receipt QR scanning, recurring transactions, budgets with alerts and CSV
+imports, [ADR-0018](adr/0018-automated-transactions.md) to
+[ADR-0021](adr/0021-csv-imports.md)).
 
 ```mermaid
 flowchart LR
@@ -19,7 +21,7 @@ flowchart LR
     W[Spring Boot app<br/>profile: worker] -->|JDBC| DB
     API -->|events in same tx<br/>Modulith outbox| DB
     API -->|OAuth2 / OIDC| G[Google Sign-In]
-    W -->|email| M[Resend]
+    API -->|budget alert emails| M[Resend]
     W -->|daily rates| ECB[ECB FX rates]
     API & W -->|OTLP| O[Grafana Cloud<br/>traces · metrics · logs]
 ```
@@ -27,7 +29,7 @@ flowchart LR
 | Component | Responsibility |
 |---|---|
 | App, profile `api` | REST API (`/v1`), authentication, validation, ledger writes, event publication, and the listeners of the events it publishes (below) |
-| App, profile `worker` | Scheduled jobs: recurring transactions, CSV imports, budget alerts, FX rates, nightly ledger invariant check, idempotency key cleanup, resubmitting event publications |
+| App, profile `worker` | Scheduled jobs: recurring transactions, deleting old import files, idempotency key cleanup, resubmitting event publications, and later FX rates and the nightly ledger invariant check. Budget alerts and confirmed imports are outbox listeners, so they run where their events are published: the `api` |
 | App, profile `migrate` | Fly.io's release command on every deploy: applies the Flyway migrations, then exits ([ADR-0009](adr/0009-migrations-as-release-command.md)) |
 | PostgreSQL | System of record, plus the sessions table, the event publication registry (outbox) and ShedLock locks. No Kafka or Redis to run or pay for |
 | Frontend | Vite SPA. Talks to the API through a TypeScript client generated from the OpenAPI spec |
@@ -86,12 +88,14 @@ Spring Modulith treats every direct subpackage of the root as an application mod
 ```
 io.github.muzachio.moneytrail
 ├── ledger/      # core: accounts, journal entries, postings, balances. Exposes LedgerService only.
-├── personal/    # use cases: expense / income / transfer → ledger entries; a member's share of groups (ADR-0015)
+├── personal/    # use cases: expense / income / transfer → ledger entries; a member's share of groups (ADR-0015);
+│                #   transactions recorded by other modules, with their origin, and the events of every change (ADR-0018)
 ├── groups/      # groups, members, invites, splits, settlements → ledger entries
 ├── activity/    # each group's feed, from the events of groups (ADR-0014)
-├── budgets/
-├── invoices/    # ATCUD QR parsing + merchant memory
-├── imports/     # CSV statement import
+├── invoices/    # receipts from the fiscal QR code, merchant memory (ADR-0019)
+├── recurring/   # recurring rules and the daily job that records them (ADR-0018)
+├── budgets/     # monthly limits per expense category and their email alerts (ADR-0020)
+├── imports/     # CSV statement import (ADR-0021)
 ├── reports/     # read-side queries (spend by category, trends)
 ├── identity/    # users, Google login, sessions
 └── shared/      # Money, idempotency, web/problem handling, config (open module)
@@ -237,6 +241,17 @@ UUIDv7, so within a day the last recorded comes first. The month's summary count
 transaction but sums only the categories' postings, so transfers add nothing to income, spending or
 net.
 
+Other modules record personal transactions only through `personal`'s public API
+([ADR-0018](adr/0018-automated-transactions.md)): the same checks and error codes as
+`POST /v1/transactions`, in the caller's database transaction, with an **origin** (a receipt, a
+recurring rule or an import, and its id). `personal` keeps the origin in `transaction_origins`,
+returns it with the transaction and carries it into an edit's correction; an automated transaction
+is otherwise an ordinary one, which the person edits or reverses as any other. Every change
+publishes `TransactionRecorded` or `TransactionReversed` in its transaction: a new transaction, an
+edit (the version replaced, then the correction), a reversal, and each entry of a group's mirror.
+They carry the person, the transaction's id, the type, the category, the amount and the date, and
+no description.
+
 ### Groups
 
 Each group has its own ledger, with one `GROUP_MEMBER` account per member and one currency, fixed
@@ -353,6 +368,53 @@ split, so a payment between members adds nothing; a reversed version is left out
 has no split, so an edited expense counts only its correction. The group's ledger and currency
 come from `groups` (`GroupMembership.ledger`), for a member only.
 
+A budget's spending is the same sum as the spending report's, for one category and month:
+`reports` offers it as a public query, which `budgets` calls
+([ADR-0020](adr/0020-budgets-and-alerts.md)), so no other module reads the ledger's tables.
+
+### Automation
+
+M3 adds four modules that record or watch personal transactions. Each keeps its own tables and
+records through `personal` (above), never through `LedgerService`.
+
+**Receipts** (`invoices`, [ADR-0019](adr/0019-receipts-from-the-fiscal-qr-code.md)). The browser
+reads a receipt's fiscal QR code, removes the buyer's tax ID and country (fields B and C) and sends
+the text. The server reads the merchant's tax ID (with its check digit), the document type, status,
+date and id, the ATCUD, the total tax and the total, each amount from its text into minor units.
+Invoices, simplified invoices and invoice-receipts (`FT`, `FS`, `FR`) become an expense, credit
+notes (`NC`) an income in Refunds; any other document or status is refused. Saving records the
+transaction with the receipt as its origin and stores the receipt in `receipts`; the QR text itself
+is never kept. Each person's merchant memory (`merchants`) remembers the name and category they
+gave a tax ID. A receipt with the same merchant tax ID and document id as one whose transaction is
+still in effect is a duplicate, checked under an advisory lock rather than a unique constraint,
+since a reversed receipt may be recorded again.
+
+**Recurring transactions** (`recurring`, ADR-0018). A rule repeats an expense, income or transfer
+weekly, monthly on a day (the 31st falls on a shorter month's last day) or yearly, from a start date
+to an optional end date, in Europe/Lisbon days. It records every occurrence from its start date:
+those already due when it is created at once, the rest on their day by the daily job, which catches
+up days it missed. `recurring_occurrences` is unique on the rule and the day and is written with the
+entry, so no occurrence is recorded twice. A change applies to future occurrences; a pause skips the
+days until it is resumed; an occurrence whose account or category was archived pauses its rule with
+the reason.
+
+**Budgets** (`budgets`, [ADR-0020](adr/0020-budgets-and-alerts.md)). A budget is a monthly limit
+for one expense category from a month on, kept as one row per change, so earlier months keep the
+limit they had. An outbox listener on `TransactionRecorded` and `TransactionReversed` reads the
+category's spending in the month again and, at 80% and 100% of the limit, sends one email per
+budget, month and threshold through Resend, with an idempotency key; `budget_alerts` records each
+one, so a repeated or late event sends nothing. Only the month in progress alerts. The email names
+the category, the month and the threshold, never an amount, and the person can turn emails off.
+
+**Imports** (`imports`, [ADR-0021](adr/0021-csv-imports.md)). A CSV file of up to 1 MB and 5,000
+rows goes into one account and is read in the upload request: encoding, separator, header, date
+format, decimal separator, and the column mapping that account used last for the same header. A row
+the account imported before (a SHA-256 of the row, never the row) is skipped, and one that looks like
+a transaction already there (same amount, at most 3 days apart) waits for the person. Confirming
+publishes an event; its listener records every chosen row through `personal` in one transaction, all
+or nothing, and leaves a report. The file is deleted when the import is confirmed or discarded, and
+after 7 days at most.
+
 ### Guarantees and how they are enforced
 
 | Guarantee | Enforcement |
@@ -376,7 +438,7 @@ ledgers          (id uuid pk, owner_type text check in ('USER','GROUP'), owner_i
 accounts         (id uuid pk, ledger_id fk, kind text, subtype text, name, currency char(3),
                   archived_at, created_at, unique(id, currency),
                   unique(ledger_id, kind, lower(name)) where active EXPENSE/INCOME)
-journal_entries  (id uuid pk, ledger_id fk, occurred_on date, description, merchant_tax_id,
+journal_entries  (id uuid pk, ledger_id fk, occurred_on date, description,
                   reverses_entry_id fk null unique, replaces_entry_id fk null unique,
                   created_by fk users, created_at)
 postings         (id bigint identity pk, entry_id fk, account_id, currency,
@@ -412,9 +474,37 @@ group_mirror_entries (group_entry_id fk journal_entries, user_id, group_id, type
                   personal_entry_id fk journal_entries unique, before_mirror,
                   pk(group_entry_id, user_id))  -- personal's: each group entry handled once per member
 
-budgets          (id, user_id, account_id (expense category), month date, limit_minor bigint)
-recurring_rules  (id, user_id, template jsonb, rrule text, next_run_on date)
-merchants        (user_id, tax_id, display_name, default_account_id, pk(user_id, tax_id))
+transaction_origins (entry_id pk fk journal_entries, kind text check in ('RECEIPT',
+                  'RECURRING_RULE','IMPORT'), source_id uuid)  -- personal's (ADR-0018)
+
+receipts         (id uuid pk, user_id, entry_id fk journal_entries, merchant_tax_id char(9),
+                  document_type, document_id, atcud, issued_on date, tax_minor bigint,
+                  total_minor bigint, created_at)  -- invoices': never the QR text or the buyer's tax ID
+merchants        (user_id, tax_id char(9), name, category_id fk accounts, updated_at,
+                  pk(user_id, tax_id))  -- invoices': each person's merchant memory
+
+recurring_rules  (id uuid pk, user_id, type, amount_minor bigint, account_id fk accounts,
+                  category_id or to_account_id fk accounts, description, frequency
+                  check in ('WEEKLY','MONTHLY','YEARLY'), starts_on, ends_on, next_on,
+                  paused_at, paused_reason, created_at)  -- recurring's
+recurring_occurrences (rule_id fk, occurs_on date, entry_id fk journal_entries unique,
+                  pk(rule_id, occurs_on))  -- each occurrence recorded once
+
+budgets          (user_id, category_id fk accounts, from_month date, limit_minor bigint null,
+                  pk(user_id, category_id, from_month))  -- one row per change; null: removed
+budget_alerts    (user_id, category_id, month date, threshold smallint check in (80, 100),
+                  created_at, pk(user_id, category_id, month, threshold))
+budget_alert_settings (user_id pk, emails_enabled, language)
+
+imports          (id uuid pk, user_id, account_id fk accounts, state, content bytea null
+                  (deleted once imported or discarded, or after 7 days), encoding, separator,
+                  header, mapping jsonb, choices jsonb, recorded, skipped, refused, failure,
+                  created_at, confirmed_at)  -- never the file's name
+import_mappings  (account_id, header_hash bytea, mapping jsonb, pk(account_id, header_hash))
+imported_rows    (account_id, row_hash bytea, import_id, entry_id fk journal_entries,
+                  pk(account_id, row_hash))  -- a hash of each recorded row, never the row
+import_categories (user_id, description_hash bytea, category_id fk accounts,
+                  pk(user_id, description_hash))  -- the category last chosen for a description
 
 idempotency_keys (user_id fk, key, request_hash bytea, response_status, response_headers jsonb,
                   response_body bytea, created_at, pk(user_id, key))
@@ -446,7 +536,8 @@ GET    /oauth2/authorization/google · POST /logout          (Spring Security)
 
 GET|POST         /v1/accounts           PATCH /v1/accounts/{id} (rename/retype/archive/restore only)
 GET|POST         /v1/categories         PATCH /v1/categories/{id} (rename/archive only)
-GET|POST         /v1/transactions       GET /v1/transactions/{id}
+GET|POST         /v1/transactions       GET /v1/transactions/{id}   (with their origin)
+GET              /v1/transactions/export?from=&to=&accountId=   (CSV download)
 POST             /v1/transactions/{id}/reverse
 POST             /v1/transactions/{id}/account   (a group share's paying account)
 GET              /v1/reports/spending?from=&to=&groupBy=category|month
@@ -467,10 +558,19 @@ POST             /v1/groups/{id}/settlements/{settlementId}/reverse
 GET              /v1/groups/{id}/activity       (the feed, newest first)
 GET|PUT|DELETE   /v1/groups/{id}/mirror         (the member's share in their own ledger)
 
-POST             /v1/invoices/parse     (raw QR string → prefilled transaction draft)
-POST             /v1/imports            (CSV upload → 202 + import id) · GET /v1/imports/{id}
-GET|POST|DELETE  /v1/budgets
+POST             /v1/invoices/parse     (QR text → draft, merchant memory, duplicate; writes nothing)
+POST             /v1/invoices           (records the receipt and its transaction)
+GET              /v1/invoices/{id}
+GET|POST         /v1/recurring-rules    GET|PATCH /v1/recurring-rules/{id}   (edit, pause, resume, end)
+GET              /v1/budgets?month=     PUT|DELETE /v1/budgets/{categoryId}   (from this month on)
+GET|PUT          /v1/budget-alerts      (emails on or off)
+POST             /v1/imports            (CSV upload into one account, read at once)
+GET|DELETE       /v1/imports/{id}       PUT /v1/imports/{id}/mapping
+POST             /v1/imports/{id}/confirm   (→ 202, recorded by an outbox listener)
 ```
+
+The exact paths of the M3 endpoints are settled in `api/openapi.yaml` by the issue that adds each
+one.
 
 ### Idempotency flow
 
@@ -508,7 +608,7 @@ same key still works for the corrected input.
 
 ### Async work and the outbox
 
-Domain events (`ExpenseRecorded`, `GroupExpenseAdded`, `ImportUploaded`, ...) are
+Domain events (`TransactionRecorded`, `GroupExpenseAdded`, an import confirmed, ...) are
 published with Spring's `ApplicationEventPublisher` inside the business transaction.
 Spring Modulith writes them to `event_publication` **in that same transaction**: this is
 the transactional outbox pattern ([ADR-0005](adr/0005-events-and-outbox.md)). Listeners
@@ -530,6 +630,26 @@ edited or reversed) into a row of `activity_items`, which keeps what the feed sh
 then. `groups` knows nothing of it. The second is the mirror of a group in a member's ledger
 (ADR-0015): `personal` turns the same events into entries of each member's ledger who turned it on,
 keeping one row per group entry and member so a duplicate or late delivery records nothing twice.
+M3 adds two more. `budgets` listens to `personal`'s `TransactionRecorded` and `TransactionReversed`
+and sends each budget alert once, keeping a row per budget, month and threshold
+([ADR-0020](adr/0020-budgets-and-alerts.md)); it sends the email while its transaction is open, so a
+failed send is retried with the publication. `imports` listens to its own confirmation and records
+a statement's rows in one transaction, doing nothing for an import that is no longer waiting
+([ADR-0021](adr/0021-csv-imports.md)).
+
+### Scheduled work
+
+Production runs on Neon's free plan, whose compute sleeps after a few idle minutes and wakes on the
+next query. Spring Session's cleanup wakes it at the top of every hour, so every scheduled job runs
+in one of those minutes and never wakes it on its own ([ADR-0014](adr/0014-activity-feed-through-the-outbox.md)).
+Each job uses `@Scheduled` with ShedLock and runs only where `moneytrail.jobs.enabled` is on.
+
+| When (UTC) | Job | Module |
+|---|---|---|
+| Every hour, on the hour | Resubmit incomplete event publications | `shared.events` |
+| 03:00 | Delete idempotency keys older than 24 h | `shared.idempotency` |
+| 03:00 | Record the recurring rules' occurrences due by today (Europe/Lisbon), catching up missed days | `recurring` ([ADR-0018](adr/0018-automated-transactions.md)) |
+| 03:00 | Delete the files of imports older than 7 days | `imports` ([ADR-0021](adr/0021-csv-imports.md)) |
 
 The outbox is the default, not the rule for every event. Its listeners run after the
 request has answered, so whatever they create may not exist yet when the client sends its
@@ -559,12 +679,19 @@ the first transaction and then does nothing instead of failing the sign-in.
 - Group invite links carry a 256-bit token that only travels in the link's fragment and in
   request bodies. The database keeps its SHA-256; links expire after 7 days and can be revoked; a
   link lets someone into a group, never into the app ([ADR-0013](adr/0013-group-invites.md)).
+- A receipt's QR code loses the buyer's tax ID and country in the browser, before it is sent; the
+  server drops them again and never keeps, logs or traces the QR text
+  ([ADR-0019](adr/0019-receipts-from-the-fiscal-qr-code.md)).
+- A bank statement's file is deleted once it is imported or discarded, and after 7 days at most;
+  only a hash of each imported row stays ([ADR-0021](adr/0021-csv-imports.md)).
+- Budget alert emails never show an amount, have open and click tracking off, and can be turned
+  off ([ADR-0020](adr/0020-budgets-and-alerts.md)).
 - Rate limiting per user and IP (Bucket4j, in memory, one instance).
 - Supply chain: Renovate, OWASP dependency-check or Trivy image scan in CI, non-root image.
 
 ## Observability
 - JSON logs (Spring Boot structured logging, ECS format) with `traceId` and `userId`.
-  No amounts or personal data in logs.
+  No amounts or personal data in logs: no email addresses, email content or QR text either.
 - Micrometer Observation → OpenTelemetry traces: HTTP, JDBC, event listeners, scheduled jobs.
 - Metrics: RED per endpoint, listener and job durations and failures, incomplete event
   publications, ledger invariant check result.
@@ -576,7 +703,7 @@ the first transaction and then does nothing instead of failing the sign-in.
 | Level | Tooling | Covers |
 |---|---|---|
 | Unit | JUnit + AssertJ | Split math, rounding, settle-up algorithm, QR parser, validation |
-| Property-based | jqwik | Any random sequence of operations keeps every entry balanced and balances equal to `SUM(postings)` |
+| Property-based | jqwik | Any random sequence of operations keeps every entry balanced and balances equal to `SUM(postings)`; QR parsing, recurring dates and budget alerts |
 | Architecture | Spring Modulith `verify()` | No module reaches into another module's internals |
 | Module integration | `@ApplicationModuleTest` + Testcontainers Postgres | Each module in isolation, plus the events it publishes (`Scenario` API) |
 | Persistence | Testcontainers | Triggers, constraints, idempotency, cross-tenant authorization |
