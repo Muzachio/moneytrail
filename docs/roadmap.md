@@ -4,7 +4,8 @@ Each milestone ends **deployed and usable**. Tasks become GitHub issues under a
 milestone with the same name. One PR per issue, Conventional Commits.
 
 Priority order: a person's income and expenses through the month (M1), then groups
-(M2). Receipt QR scanning (M3) is a future feature, not part of the initial phases.
+(M2), then automation (M3): receipt QR scanning, recurring transactions, budgets and CSV
+import and export.
 
 ## M0 — Foundations ("walking skeleton")
 Goal: an empty app deployed end to end, so every later feature ships on a working pipeline.
@@ -48,17 +49,27 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 - [ ] First 3 friends using it, and their feedback as issues (#99)
 - [ ] A real group (a trip, a shared house or dinners) using it for at least two weeks (#95)
 
-## M3 — Automation (v0.3, future)
-- [ ] ATCUD QR parser (unit-tested against anonymised receipt samples: invented NIFs, dates and amounts) + `POST /v1/invoices/parse`
-- [ ] Camera scanning in the PWA. Merchant memory (tax ID → name + category)
-- [ ] Recurring rules + daily scheduled job (ShedLock)
-- [ ] Budgets + `ExpenseRecorded` listener → email alerts via Resend at 80% / 100%
-- [ ] CSV import: upload, column mapping, async parsing, duplicate detection, report
+## M3 — Automation (v0.3)
+- [x] Design: automated transactions (ADR-0018), receipts from the fiscal QR code (ADR-0019),
+  budgets and alerts (ADR-0020) and CSV imports (ADR-0021)
+- [ ] `personal`: transactions recorded by other modules, with their origin, and
+  `TransactionRecorded` / `TransactionReversed` through the outbox (#137)
+- [ ] Receipt QR parser, unit-tested against invented samples (tax IDs, dates and amounts) (#138)
+- [ ] Receipts API: read a receipt, record it, merchant memory, duplicates (#139)
+- [ ] Recurring rules + daily job at 03:00 UTC (ShedLock) (#141)
+- [ ] Email through Resend (#143)
+- [ ] Budgets + `TransactionRecorded` / `TransactionReversed` listener → email alerts at 80% / 100% (#144)
+- [ ] CSV export of transactions, moved from M4 (#146)
+- [ ] CSV import: upload, column mapping, duplicate detection, confirmed asynchronously, report (#147)
+- [ ] Automation UI: receipt scanning, recurring transactions, budgets and CSV import, on desktop
+  and phone (#140, #142, #145, #148)
+- [ ] The maintainer and at least one friend using the automation for a month, and their feedback
+  as issues (#149)
 
 ## M4 — Depth (v0.4, future)
 - [ ] Multi-currency accounts, daily ECB rates, FX postings via a trading account
 - [ ] Nightly ledger invariant job + alert
-- [ ] Data export (JSON/CSV) and account deletion (GDPR)
+- [ ] Export of all a person's data (JSON) and account deletion (GDPR); the CSV export moved to M3
 - [ ] Grafana dashboard: RED metrics, incomplete event publications, job health
 - [ ] k6 load test in CI (on demand). Results published in the README
 - [ ] Optional: externalise events to Kafka (Redpanda) behind a compose profile
