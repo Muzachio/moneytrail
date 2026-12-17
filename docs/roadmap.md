@@ -53,7 +53,7 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 ## M3 — Automation (v0.3)
 - [x] Design: automated transactions (ADR-0018), receipts from the fiscal QR code (ADR-0019),
   budgets and alerts (ADR-0020) and CSV imports (ADR-0021)
-- [ ] `personal`: transactions recorded by other modules, with their origin, and
+- [x] `personal`: transactions recorded by other modules, with their origin, and
   `TransactionRecorded` / `TransactionReversed` through the outbox (#137)
 - [x] Receipt QR parser, unit-tested against invented samples (tax IDs, dates and amounts) (#138)
 - [ ] Receipts API: read a receipt, record it, merchant memory, duplicates (#139)

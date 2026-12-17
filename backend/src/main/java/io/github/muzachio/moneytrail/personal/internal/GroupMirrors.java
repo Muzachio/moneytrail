@@ -42,18 +42,21 @@ class GroupMirrors {
     private final GroupMembership groups;
     private final GroupMirrorStore store;
     private final CategoryKeys keys;
+    private final TransactionEntries entries;
 
     GroupMirrors(
             LedgerService ledger,
             PersonalLedgers personalLedgers,
             GroupMembership groups,
             GroupMirrorStore store,
-            CategoryKeys keys) {
+            CategoryKeys keys,
+            TransactionEntries entries) {
         this.ledger = ledger;
         this.personalLedgers = personalLedgers;
         this.groups = groups;
         this.store = store;
         this.keys = keys;
+        this.entries = entries;
     }
 
     /** The member's mirror of the group when it is on. */
@@ -221,7 +224,8 @@ class GroupMirrors {
     private void undo(Mirror mirror, Handled original) {
         UUID personalEntryId = original.personalEntryId();
         if (personalEntryId != null) {
-            ledger.reverse(personalEntryId, mirror.userId());
+            UUID ledgerId = personalLedgers.ledgerOf(mirror.userId());
+            entries.reverse(mirror.userId(), personalEntryId, accountsOf(ledgerId));
         }
     }
 
@@ -243,11 +247,12 @@ class GroupMirrors {
                 .orElse(mirror.paymentAccountId());
         Optional<NewJournalEntry> next =
                 personalEntry(mirror, type, replacement, category, description, paymentAccountId, ledgerId);
+        Map<UUID, Account> accounts = accountsOf(ledgerId);
         if (next.isEmpty()) {
-            ledger.reverse(personalEntryId, mirror.userId());
+            entries.reverse(mirror.userId(), personalEntryId, accounts);
             return;
         }
-        JournalEntry corrected = ledger.replace(personalEntryId, next.get());
+        JournalEntry corrected = entries.replace(mirror.userId(), personalEntryId, next.get(), accounts);
         store.recordedAs(replacement.id(), mirror.userId(), corrected.id());
     }
 
@@ -271,7 +276,7 @@ class GroupMirrors {
             UUID paymentAccountId) {
         UUID ledgerId = personalLedgers.ledgerOf(mirror.userId());
         return personalEntry(mirror, type, groupEntry, category, description, paymentAccountId, ledgerId)
-                .map(ledger::post);
+                .map(entry -> entries.post(mirror.userId(), entry, accountsOf(ledgerId)));
     }
 
     /** Empty when the member has no posting in the group's entry. */

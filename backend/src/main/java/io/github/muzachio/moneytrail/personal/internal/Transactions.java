@@ -13,6 +13,7 @@ import io.github.muzachio.moneytrail.ledger.JournalEntry;
 import io.github.muzachio.moneytrail.ledger.LedgerService;
 import io.github.muzachio.moneytrail.ledger.NewJournalEntry;
 import io.github.muzachio.moneytrail.ledger.Posting;
+import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.personal.internal.GroupMirrorStore.Handled;
 import io.github.muzachio.moneytrail.shared.DomainException;
 import io.github.muzachio.moneytrail.shared.Money;
@@ -46,11 +47,20 @@ class Transactions {
     private final LedgerService ledger;
     private final PersonalLedgers personalLedgers;
     private final GroupMirrorStore mirrors;
+    private final TransactionEntries entries;
+    private final TransactionOrigins origins;
 
-    Transactions(LedgerService ledger, PersonalLedgers personalLedgers, GroupMirrorStore mirrors) {
+    Transactions(
+            LedgerService ledger,
+            PersonalLedgers personalLedgers,
+            GroupMirrorStore mirrors,
+            TransactionEntries entries,
+            TransactionOrigins origins) {
         this.ledger = ledger;
         this.personalLedgers = personalLedgers;
         this.mirrors = mirrors;
+        this.entries = entries;
+        this.origins = origins;
     }
 
     /**
@@ -61,8 +71,19 @@ class Transactions {
         UUID ledgerId = personalLedgers.ledgerOf(userId);
         Map<UUID, Account> accounts = accountsOf(ledgerId);
         checkUsable(movement, accounts, Set.of());
-        JournalEntry entry = ledger.post(movement.toEntry(ledgerId, userId));
+        JournalEntry entry = entries.post(userId, movement.toEntry(ledgerId, userId), accounts);
         return UserTransaction.of(entry, accounts, false).orElseThrow(() -> notATransaction(entry));
+    }
+
+    /** What another module records (ADR-0018): the same checks as {@link #record(UUID, Movement)}. */
+    UserTransaction record(UUID userId, Movement movement, TransactionOrigin origin) {
+        UUID ledgerId = personalLedgers.ledgerOf(userId);
+        Map<UUID, Account> accounts = accountsOf(ledgerId);
+        checkUsable(movement, accounts, Set.of());
+        JournalEntry entry = entries.post(userId, movement.toEntry(ledgerId, userId), accounts, origin);
+        return UserTransaction.of(entry, accounts, false)
+                .orElseThrow(() -> notATransaction(entry))
+                .withOrigin(origin);
     }
 
     // Not read-only: ledgerOf opens the ledger of a user who has none yet, as the other endpoints do.
@@ -81,12 +102,12 @@ class Transactions {
         Map<UUID, Account> accounts = accountsOf(ledgerId);
         EntryFilter entries = entryFilter(ledgerId, filter, accounts);
         EntryPage page = ledger.entries(entries, cursor == null ? null : Cursors.decode(cursor), limit);
-        List<UserTransaction> items = withGroups(
+        List<UserTransaction> items = withOrigins(withGroups(
                 userId,
                 page.entries().stream()
                         .map(entry ->
                                 UserTransaction.of(entry, accounts, false).orElseThrow(() -> notATransaction(entry)))
-                        .toList());
+                        .toList()));
         EntryPosition next = page.next();
         return new TransactionPage(
                 filter.month(), summaryOf(ledger.totals(entries)), items, next == null ? null : Cursors.encode(next));
@@ -167,14 +188,15 @@ class Transactions {
             throw TransactionException.alreadyReversed(transactionId);
         }
         if (replacement == null) {
-            reversing(transactionId, () -> ledger.reverse(transactionId, userId));
+            reversing(transactionId, () -> entries.reverse(userId, transactionId, accounts));
             return historyOf(userId, ledgerId, transactionId, accounts);
         }
         Set<UUID> alreadyUsed =
                 history.postings().stream().map(Posting::accountId).collect(toSet());
         checkUsable(replacement, accounts, alreadyUsed);
-        JournalEntry correction =
-                reversing(transactionId, () -> ledger.replace(transactionId, replacement.toEntry(ledgerId, userId)));
+        JournalEntry correction = reversing(
+                transactionId,
+                () -> entries.replace(userId, transactionId, replacement.toEntry(ledgerId, userId), accounts));
         return historyOf(userId, ledgerId, correction.id(), accounts);
     }
 
@@ -219,10 +241,12 @@ class Transactions {
                 .toList();
         JournalEntry corrected = reversing(
                 transactionId,
-                () -> ledger.replace(
+                () -> entries.replace(
+                        userId,
                         transactionId,
                         new NewJournalEntry(
-                                ledgerId, transaction.occurredOn(), transaction.description(), userId, postings)));
+                                ledgerId, transaction.occurredOn(), transaction.description(), userId, postings),
+                        accounts));
         mirrors.recordedAs(link.groupEntryId(), userId, corrected.id());
         return historyOf(userId, ledgerId, corrected.id(), accounts);
     }
@@ -278,18 +302,31 @@ class Transactions {
      */
     private TransactionHistory historyOf(UUID userId, UUID ledgerId, UUID transactionId, Map<UUID, Account> accounts) {
         TransactionHistory history = historyOf(ledgerId, transactionId, accounts);
+        UserTransaction transaction =
+                withOrigins(List.of(history.transaction())).getFirst();
         Map<UUID, Handled> handled = mirrors.byPersonalEntries(
                 history.trail().stream().map(TransactionHistory.Step::entryId).toList());
-        if (handled.isEmpty()) {
-            return history;
+        if (!handled.isEmpty()) {
+            Handled recorded = handled.getOrDefault(
+                    transactionId, handled.values().iterator().next());
+            transaction = transaction.withGroup(link(recorded, groupAccountsOf(userId)));
         }
-        Handled recorded =
-                handled.getOrDefault(transactionId, handled.values().iterator().next());
-        return new TransactionHistory(
-                history.transaction().withGroup(link(recorded, groupAccountsOf(userId))),
-                history.postings(),
-                history.trail(),
-                history.currentId());
+        return new TransactionHistory(transaction, history.postings(), history.trail(), history.currentId());
+    }
+
+    /** Adds to each transaction that another module recorded what it was recorded from (ADR-0018). */
+    private List<UserTransaction> withOrigins(List<UserTransaction> transactions) {
+        Map<UUID, TransactionOrigin> found =
+                origins.of(transactions.stream().map(UserTransaction::id).toList());
+        if (found.isEmpty()) {
+            return transactions;
+        }
+        return transactions.stream()
+                .map(transaction -> {
+                    TransactionOrigin origin = found.get(transaction.id());
+                    return origin == null ? transaction : transaction.withOrigin(origin);
+                })
+                .toList();
     }
 
     private TransactionHistory historyOf(UUID ledgerId, UUID transactionId, Map<UUID, Account> accounts) {

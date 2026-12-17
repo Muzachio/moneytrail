@@ -1,0 +1,59 @@
+package io.github.muzachio.moneytrail.personal.internal;
+
+import io.github.muzachio.moneytrail.personal.NewTransaction;
+import io.github.muzachio.moneytrail.personal.PersonalTransactions;
+import io.github.muzachio.moneytrail.personal.TransactionOrigin;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The transactions other modules record (ADR-0018), through the same {@link Transactions#record} as
+ * {@code POST /v1/transactions}: the same {@link Movement}, the same checks and the same exceptions.
+ *
+ * <p>{@code MANDATORY}: the caller writes its own row in the same database transaction, so neither
+ * ever exists without the other. Run on its own, the entry would commit before the caller's row.
+ */
+@Service
+@Transactional(propagation = Propagation.MANDATORY)
+class AutomatedTransactions implements PersonalTransactions {
+
+    private final Transactions transactions;
+
+    AutomatedTransactions(Transactions transactions) {
+        this.transactions = transactions;
+    }
+
+    @Override
+    public UUID record(UUID userId, NewTransaction transaction, TransactionOrigin origin) {
+        return transactions.record(userId, toMovement(transaction), origin).id();
+    }
+
+    /** Built here, inside the transaction: a movement refuses an amount at or below zero, or no description. */
+    private static Movement toMovement(NewTransaction transaction) {
+        return switch (transaction) {
+            case NewTransaction.Expense expense ->
+                new Movement.Expense(
+                        expense.categoryId(),
+                        expense.accountId(),
+                        expense.amount(),
+                        expense.occurredOn(),
+                        expense.description());
+            case NewTransaction.Income income ->
+                new Movement.Income(
+                        income.categoryId(),
+                        income.accountId(),
+                        income.amount(),
+                        income.occurredOn(),
+                        income.description());
+            case NewTransaction.Transfer transfer ->
+                new Movement.Transfer(
+                        transfer.fromAccountId(),
+                        transfer.toAccountId(),
+                        transfer.amount(),
+                        transfer.occurredOn(),
+                        transfer.description());
+        };
+    }
+}

@@ -647,6 +647,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                              FROM account_balances),
                             (SELECT count(*) FROM journal_entries),
                             (SELECT count(*) FROM postings),
+                            (SELECT count(*) FROM transaction_origins),
                             (SELECT string_agg(id::text || ':' || name || ':' || coalesce(archived_at::text, ''), ','
                                                ORDER BY id) FROM groups),
                             (SELECT string_agg(group_id::text || ':' || user_id || ':' || coalesce(left_at::text, ''), ','
