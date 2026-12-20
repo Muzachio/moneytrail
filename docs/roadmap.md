@@ -56,7 +56,7 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 - [x] `personal`: transactions recorded by other modules, with their origin, and
   `TransactionRecorded` / `TransactionReversed` through the outbox (#137)
 - [x] Receipt QR parser, unit-tested against invented samples (tax IDs, dates and amounts) (#138)
-- [ ] Receipts API: read a receipt, record it, merchant memory, duplicates (#139)
+- [x] Receipts API: read a receipt, record it, merchant memory, duplicates (#139)
 - [ ] Recurring rules + daily job at 03:00 UTC (ShedLock) (#141)
 - [ ] Email through Resend (#143)
 - [ ] Budgets + `TransactionRecorded` / `TransactionReversed` listener → email alerts at 80% / 100% (#144)

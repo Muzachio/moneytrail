@@ -9,6 +9,7 @@ import io.github.muzachio.moneytrail.ledger.LedgerService;
 import io.github.muzachio.moneytrail.personal.AccountUse;
 import io.github.muzachio.moneytrail.personal.CategoryLabel;
 import io.github.muzachio.moneytrail.personal.PersonalLedgerQueries;
+import io.github.muzachio.moneytrail.personal.TransactionType;
 import java.util.Currency;
 import java.util.HashMap;
 import java.util.Map;
@@ -59,5 +60,31 @@ class DefaultPersonalLedgerQueries implements PersonalLedgerQueries {
             UserAccount.Type.of(account).ifPresent(type -> uses.put(account.id(), type.use()));
         }
         return uses;
+    }
+
+    @Override
+    public Map<UUID, TransactionType> activeCategories(UUID ledgerId) {
+        Map<UUID, TransactionType> categories = new HashMap<>();
+        for (Account account : ledger.accounts(ledgerId)) {
+            if (!account.archived()) {
+                switch (account.kind()) {
+                    case EXPENSE -> categories.put(account.id(), TransactionType.EXPENSE);
+                    case INCOME -> categories.put(account.id(), TransactionType.INCOME);
+                    default -> {}
+                }
+            }
+        }
+        return categories;
+    }
+
+    /** The default an account is never changes: its subtype keeps the key it started with. */
+    @Override
+    public Optional<UUID> refundsCategory(UUID ledgerId) {
+        return ledger.accounts(ledgerId).stream()
+                .filter(account -> DefaultCategory.of(account.kind(), account.subtype())
+                        .filter(DefaultCategory.REFUNDS::equals)
+                        .isPresent())
+                .map(Account::id)
+                .findFirst();
     }
 }

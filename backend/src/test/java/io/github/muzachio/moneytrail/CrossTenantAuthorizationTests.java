@@ -74,7 +74,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         /** A settlement under the path of Ana's group. */
         SETTLEMENT,
         /** A category of Ana's group's own (#132), under its path or in an expense's body. */
-        GROUP_CATEGORY
+        GROUP_CATEGORY,
+        /** A receipt Ana recorded (#139). */
+        RECEIPT
     }
 
     /**
@@ -124,7 +126,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
      * paid him back part of what he paid for her, in {@code groupSettlement}. Ana is in a second group
      * too, whose children must not be reached under the first group's path. {@code invite} is a link to
      * Ana's own group. {@code groupCategory} is a category of the first group's own, and {@code
-     * strangerGroupCategory} one of Bea's own group.
+     * strangerGroupCategory} one of Bea's own group. {@code receipt} is a receipt Ana recorded.
      */
     record Fixture(
             Person ana,
@@ -139,7 +141,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             UUID otherGroup,
             UUID invite,
             UUID groupCategory,
-            UUID strangerGroupCategory) {}
+            UUID strangerGroupCategory,
+            UUID receipt) {}
 
     record Attempt(String who, Person by, UUID id) {}
 
@@ -434,7 +437,14 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                     new Case(Kind.MEMBER, (f, by, id) -> reverseSettlement(f, by, settlement(id, f.joao())))),
             entry(
                     "reverseSettlement body.replacement.to",
-                    new Case(Kind.MEMBER, (f, by, id) -> reverseSettlement(f, by, settlement(f.joao(), id)))));
+                    new Case(Kind.MEMBER, (f, by, id) -> reverseSettlement(f, by, settlement(f.joao(), id)))),
+            entry(
+                    "createReceipt body.accountId",
+                    new Case(Kind.ACCOUNT, (f, by, id) -> post("/v1/invoices", by.id(), receipt(id, by.category())))),
+            entry(
+                    "createReceipt body.categoryId",
+                    new Case(Kind.CATEGORY, (f, by, id) -> post("/v1/invoices", by.id(), receipt(by.account(), id)))),
+            entry("getReceipt path.id", new Case(Kind.RECEIPT, (f, by, id) -> get("/v1/invoices/" + id, by.id()))));
 
     @Test
     void everyIdARequestCanCarryHasACase() throws IOException {
@@ -607,6 +617,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                                 f.ana(),
                                 f.ana().category()),
                         new Attempt("a member using another group's category", f.ana(), f.strangerGroupCategory()));
+            case RECEIPT ->
+                List.of(
+                        new Attempt("another user's receipt", f.bea(), f.receipt()),
+                        new Attempt(
+                                "the owner using a transaction's id as a receipt's",
+                                f.ana(),
+                                f.ana().transaction()));
         };
     }
 
@@ -621,6 +638,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             case EXPENSE -> f.groupExpense();
             case SETTLEMENT -> f.groupSettlement();
             case GROUP_CATEGORY -> f.groupCategory();
+            case RECEIPT -> f.receipt();
         };
     }
 
@@ -663,6 +681,10 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                             (SELECT string_agg(id::text || ':' || name || ':' || icon || ':' || coalesce(archived_at::text, ''), ','
                                                ORDER BY id) FROM group_categories),
                             (SELECT count(*) FROM settlements),
+                            (SELECT count(*) FROM receipts),
+                            (SELECT string_agg(user_id::text || ':' || tax_id || ':' || name || ':'
+                                               || coalesce(category_id::text, ''), ',' ORDER BY user_id, tax_id)
+                             FROM merchants),
                             (SELECT count(*) FROM idempotency_keys))""").query(String.class).single();
     }
 
@@ -701,6 +723,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         UUID invite = idOf(post("/v1/groups/" + ana.group() + "/invites", ana.id(), null));
         UUID groupCategory = groupCategoryIn(ana, group);
         UUID strangerGroupCategory = groupCategoryIn(bea, bea.group());
+        UUID receipt = idOf(post("/v1/invoices", ana.id(), receipt(ana.account(), ana.category())));
         return new Fixture(
                 ana,
                 bea,
@@ -714,7 +737,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 otherGroup,
                 invite,
                 groupCategory,
-                strangerGroupCategory);
+                strangerGroupCategory,
+                receipt);
     }
 
     /** A category of {@code groupId}'s own, created by {@code owner} through the API. */
@@ -848,6 +872,17 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         return """
                 {"type": "EXPENSE", "amount": {"amountMinor": 1250, "currency": "EUR"}, "occurredOn": "%s",
                  "description": "Lunch", "categoryId": "%s", "accountId": "%s"}""".formatted(today(), categoryId, accountId);
+    }
+
+    /**
+     * An invented invoice of 12.50, an expense. Each has a document id of its own, so that no request
+     * is refused as a receipt recorded already instead of for the id it tries.
+     */
+    private static String receipt(UUID accountId, UUID categoryId) {
+        String code = "A:500000000*D:FT*E:N*F:20261216*G:FT "
+                + UUID.randomUUID().toString().substring(0, 8) + "*H:0*N:2.34*O:12.50";
+        return """
+                {"qrCode": "%s", "accountId": "%s", "categoryId": "%s", "description": "Corner shop"}""".formatted(code, accountId, categoryId);
     }
 
     private static String transfer(UUID fromAccountId, UUID toAccountId) {
