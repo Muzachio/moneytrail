@@ -138,7 +138,7 @@ class ReceiptsApiTests extends PostgresIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"qrCode\": \"\"}", "{\"qrCode\": 12}"})
+    @ValueSource(strings = {"{}", "{\"qrCode\": \"\"}", "{\"qrCode\": null}"})
     void refusesAMissingOrEmptyCode(String body) {
         assertProblem(
                 mvc.post()
