@@ -5,6 +5,7 @@ import {
   firstDayOf,
   formatDate,
   formatDayRange,
+  formatPeriod,
   formatDay,
   formatMonth,
   formatShortMonth,
@@ -76,6 +77,23 @@ describe('months and periods', () => {
       '1–25 de outubro',
     )
     expect(formatDayRange('2026-10-01', '2026-10-01', 'en')).toBe('1 October')
+  })
+
+  it('writes a period with its year, which it may cross', () => {
+    // Intl puts thin spaces around the dash; any space reads the same here.
+    const period = (from: string, to: string, language: string) =>
+      formatPeriod(from, to, language).replace(/\s/g, ' ')
+
+    expect(period('2026-10-01', '2026-10-31', 'en')).toBe('1–31 October 2026')
+    expect(period('2026-01-01', '2026-12-31', 'en')).toBe(
+      '1 January – 31 December 2026',
+    )
+    expect(period('2025-12-01', '2026-01-31', 'pt-PT')).toBe(
+      '1 de dezembro de 2025 – 31 de janeiro de 2026',
+    )
+    expect(period('2026-10-01', '2026-10-01', 'pt-PT')).toBe(
+      '1 de outubro de 2026',
+    )
   })
 
   it("writes a month's short name for a chart's axis", () => {

@@ -12,7 +12,11 @@ import { api } from '@/api/client'
 import { i18n } from '@/i18n/i18n'
 import type { Problem } from '@/api/problem'
 import type { CurrentUser } from '@/api/session'
-import type { NewTransaction, Transaction } from '@/api/transactions'
+import type {
+  ExportQuery,
+  NewTransaction,
+  Transaction,
+} from '@/api/transactions'
 import type { GroupMirror, GroupMirrorSettings } from '@/api/groupMirror'
 import type { Profile } from '@/api/groups'
 import type {
@@ -140,6 +144,15 @@ function fromFake({ status, data, code }: FakeAnswer): Answer {
   return status < 300 ? ok(data, status) : problem(status, code ?? 'error')
 }
 
+/** The byte order mark and the column names: what the API writes for a period without rows. */
+export function emptyExport({ language }: ExportQuery) {
+  const columns =
+    language === 'pt-PT'
+      ? 'Data;Tipo;Descrição;Categoria;Conta;Valor;Moeda'
+      : 'Date,Type,Description,Category,Account,Amount,Currency'
+  return `${String.fromCharCode(0xfeff)}${columns}\r\n`
+}
+
 type RequestInit = {
   params?: {
     path?: {
@@ -178,6 +191,7 @@ export function mockApi({
   activity = [],
   formerMembers = [],
   groupCategories = [],
+  exportFile = emptyExport,
 }: {
   user?: CurrentUser | null
   accounts?: Account[]
@@ -190,6 +204,8 @@ export function mockApi({
   activity?: TestActivity[]
   formerMembers?: Profile[]
   groupCategories?: TestGroupCategory[]
+  /** The CSV file the export answers for a query: only the column names unless a test says. */
+  exportFile?: (query: ExportQuery) => string
 } = {}) {
   const state = {
     accounts: accounts.map((account) => ({ ...account })),
@@ -310,6 +326,12 @@ export function mockApi({
         return refusing(() => ok(ledger.allocation(init?.params?.query ?? {})))
       case '/v1/transactions/{id}':
         return refusing(() => ok(ledger.detail(init?.params?.path?.id ?? '')))
+      case '/v1/transactions/export':
+        return ok(
+          new Blob([exportFile(init?.params?.query as ExportQuery)], {
+            type: 'text/csv;charset=UTF-8',
+          }),
+        )
       case '/v1/groups/{id}/mirror':
         return ok(
           mirrors.get(init?.params?.path?.id ?? '') ?? { enabled: false },

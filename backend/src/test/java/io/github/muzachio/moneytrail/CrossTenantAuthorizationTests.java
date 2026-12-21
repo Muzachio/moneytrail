@@ -174,6 +174,12 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                     "listTransactions query.accountId",
                     new Case(Kind.ACCOUNT, (f, by, id) -> get("/v1/transactions?accountId=" + id, by.id()))),
             entry(
+                    "exportTransactions query.accountId",
+                    new Case(
+                            Kind.ACCOUNT,
+                            (f, by, id) -> get(
+                                    "/v1/transactions/export?from=2026-01-01&to=2026-12-31&accountId=" + id, by.id()))),
+            entry(
                     "listTransactions query.categoryId",
                     new Case(Kind.CATEGORY, (f, by, id) -> get("/v1/transactions?categoryId=" + id, by.id()))),
             entry(

@@ -1,12 +1,16 @@
+import { Download } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Outlet, useSearchParams } from 'react-router'
 import type { TransactionFilters } from '@/api/transactions'
+import { ExportDialog } from '@/components/transactions/ExportDialog'
 import {
   MonthSwitcher,
   TransactionFilterBar,
 } from '@/components/transactions/TransactionFilters'
 import { TransactionList } from '@/components/transactions/TransactionList'
 import { useLedgerNames } from '@/components/transactions/useLedgerNames'
+import { Button } from '@/components/ui/button'
 import { isMonth, monthOf, today } from '@/lib/dates'
 import { isTransactionType } from '@/lib/transactions'
 
@@ -63,6 +67,9 @@ export function TransactionsPage() {
   const { t } = useTranslation()
   const { filters, latest, change } = useFilters()
   const names = useLedgerNames()
+  const [exporting, setExporting] = useState(false)
+  // The button that opened the export, which gets the focus back when it closes.
+  const [exportOpener, setExportOpener] = useState<HTMLElement | null>(null)
   const filtered =
     filters.type !== undefined ||
     filters.accountId !== undefined ||
@@ -80,11 +87,25 @@ export function TransactionsPage() {
             {t('transactions.description')}
           </p>
         </div>
-        <MonthSwitcher
-          month={filters.month}
-          latest={latest}
-          onChange={(month) => change({ month })}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="lg"
+            className="h-10.5 rounded-[10px] bg-card px-3.5"
+            onClick={(event) => {
+              setExportOpener(event.currentTarget)
+              setExporting(true)
+            }}
+          >
+            <Download aria-hidden />
+            {t('transactions.export.action')}
+          </Button>
+          <MonthSwitcher
+            month={filters.month}
+            latest={latest}
+            onChange={(month) => change({ month })}
+          />
+        </div>
       </div>
       <TransactionFilterBar
         filters={filters}
@@ -103,6 +124,12 @@ export function TransactionsPage() {
             q: undefined,
           })
         }
+      />
+      <ExportDialog
+        open={exporting}
+        onOpenChange={setExporting}
+        accountId={filters.accountId}
+        returnFocusTo={exportOpener}
       />
       <Outlet />
     </div>

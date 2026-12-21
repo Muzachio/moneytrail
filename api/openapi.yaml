@@ -398,6 +398,109 @@ paths:
           $ref: '#/components/responses/IdempotencyKeyInUse'
         '422':
           $ref: '#/components/responses/TransactionRefused'
+  /v1/transactions/export:
+    get:
+      operationId: exportTransactions
+      tags: [transactions]
+      summary: Download a period's transactions as a CSV file
+      description: |
+        The user's transactions in effect from `from` to `to`, both days included, as a CSV file for
+        a spreadsheet: the current version of each transaction, newest first, as
+        `GET /v1/transactions` lists them. Reversed transactions, old versions of edited ones,
+        reversals and opening balances are left out.
+
+        There is one row for each of the user's accounts a transaction moves money in or out of: an
+        expense or an income has one, a transfer two (the account the money leaves, then the one it
+        reaches), and a share of a group's expense that the user paid for others too has one for the
+        account it was paid from and one for the group's account. Each row has the transaction's
+        date, type, description and category (none for a transfer), the account, and the amount
+        signed as that account saw it, as `Account.balance` is: money out is negative. So the rows of
+        one account add up to how much its balance changed in the period, and the rows of all the
+        accounts to income less spending. With `accountId`, only that account's rows.
+
+        `language` is the app's language, which sets the format:
+
+        | | `en` | `pt-PT` |
+        |---|---|---|
+        | Columns | `Date,Type,Description,Category,Account,Amount,Currency` | `Data;Tipo;Descrição;Categoria;Conta;Valor;Moeda` |
+        | Separator | `,` | `;` |
+        | Amount | `-1874.99` | `-1874,99` |
+        | Type | `Expense`, `Income`, `Transfer` | `Despesa`, `Receita`, `Transferência` |
+
+        Dates are `YYYY-MM-DD` and amounts have every decimal of their currency and no thousands
+        separator, in both. A category the app knows (`CategoryKey`) takes its name in that language;
+        a name the user typed, a description and an account's name are written as they were typed.
+
+        The file is UTF-8 with a byte order mark, so that Excel shows the accents, and its lines end
+        in CRLF (RFC 4180). A cell that holds the separator, a double quote or a line break is
+        enclosed in double quotes, its own double quotes doubled. A text cell that starts with `=`,
+        `+`, `-`, `@`, a tab or a carriage return gets a `'` in front, so that a spreadsheet shows it
+        as text instead of running it as a formula.
+
+        The file is written as it is sent, a page of transactions at a time, so its size does not
+        depend on the server's memory. It is read from one snapshot of the ledger: a transaction
+        recorded or edited meanwhile is in it as it was before, or not at all, never twice. The
+        parameters are checked first, so a refusal is a problem, never half a file.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: The first day of the period.
+          schema:
+            type: string
+            format: date
+            example: '2026-11-01'
+        - name: to
+          in: query
+          required: true
+          description: The last day of the period, not before `from`.
+          schema:
+            type: string
+            format: date
+            example: '2026-11-30'
+        - name: accountId
+          in: query
+          description: |
+            Only the rows of this account: what its expenses, income and transfers took from it or
+            brought to it.
+          schema:
+            type: string
+            format: uuid
+        - name: language
+          in: query
+          description: The language of the column names, the types and the known category names, and the format.
+          schema:
+            $ref: '#/components/schemas/Language'
+      responses:
+        '200':
+          description: The CSV file, with a header row even when the period has no transactions.
+          headers:
+            Content-Disposition:
+              description: A download, with a file name that says the period.
+              schema:
+                type: string
+                example: attachment; filename="moneytrail-transactions-2026-11-01-2026-11-30.csv"
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/TransactionsCsv'
+        '400':
+          $ref: '#/components/responses/BadExportQuery'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          description: |
+            `account_not_found`: the user has no account with `accountId`, and so for another user's
+            account, a category or the opening balances account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+              example:
+                title: Unprocessable Content
+                status: 422
+                detail: There is no account 0193f6a2-6b1e-7c4d-9a2f-3e5d7c9b1a20.
+                code: account_not_found
   /v1/transactions/{id}:
     parameters:
       - $ref: '#/components/parameters/TransactionId'
@@ -1831,6 +1934,19 @@ components:
             status: 422
             detail: There is no account 0193f6a2-6b1e-7c4d-9a2f-3e5d7c9b1a20.
             code: account_not_found
+    BadExportQuery:
+      description: |
+        `bad_request`: a parameter is missing or breaks its schema, such as a day that is not
+        `YYYY-MM-DD` or an unknown `language`. `invalid_period`: `to` is before `from`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Bad Request
+            status: 400
+            detail: The period ends on 2026-10-31, before it starts on 2026-11-01.
+            code: invalid_period
     BadReportQuery:
       description: |
         `bad_request`: a parameter is missing or breaks its schema, such as a day that is not
@@ -2512,6 +2628,17 @@ components:
       description: |
         What the transaction is. A transfer moves money between two of the user's own accounts, so it
         is neither spending nor income.
+    Language:
+      type: string
+      enum: [en, pt-PT]
+      default: en
+      description: A language the app is in, as a BCP 47 tag.
+    TransactionsCsv:
+      type: string
+      description: |
+        A CSV file of transactions, in the format `GET /v1/transactions/export` describes. The
+        backend writes it as it sends it.
+      example: "\uFEFFDate,Type,Description,Category,Account,Amount,Currency\r\n2026-11-29,Expense,Groceries,Food,Everyday checking,-38.72,EUR\r\n"
     PositiveMoney:
       type: object
       required: [amountMinor, currency]

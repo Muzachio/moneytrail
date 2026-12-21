@@ -450,6 +450,29 @@
       "previous": "Mês anterior",
       "next": "Mês seguinte"
     },
+    "export": {
+      "action": "Exportar",
+      "title": "Exportar movimentos",
+      "period": "Período",
+      "periods": {
+        "thisMonth": "Este mês",
+        "lastMonth": "Mês passado",
+        "thisYear": "Este ano",
+        "custom": "Personalizado"
+      },
+      "from": "De",
+      "to": "Até",
+      "daysRequired": "Escolhe o primeiro e o último dia.",
+      "endsBeforeStart": "O último dia é antes do primeiro.",
+      "accounts": "Contas",
+      "preview": "As primeiras linhas",
+      "preparing": "A preparar o ficheiro…",
+      "prepareFailed": "Não foi possível preparar o ficheiro.",
+      "noRows": "Sem movimentos neste período: o ficheiro só tem os nomes das colunas.",
+      "transferNote": "Uma transferência tem uma linha por cada conta que movimenta: as linhas de uma conta somam a sua variação, e todas as linhas as receitas menos as despesas.",
+      "formatNote": "Em português: ponto e vírgula entre as colunas e vírgula decimal, como o Excel em português espera. Em UTF-8, para os acentos aparecerem.",
+      "download": "Descarregar CSV"
+    },
     "filters": {
       "type": "Tipo",
       "types": {

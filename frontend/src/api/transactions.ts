@@ -10,6 +10,8 @@ import { useMoneyMutation } from './moneyMutation'
 import { dataOrThrow } from './problem'
 import { reportsKey } from './reports'
 import type { components } from './schema'
+import type { Day } from '@/lib/dates'
+import { firstLines } from '@/lib/exports'
 
 export type Transaction = components['schemas']['Transaction']
 export type TransactionGroupLink = components['schemas']['TransactionGroupLink']
@@ -71,6 +73,47 @@ export function useTransaction(id: string) {
       dataOrThrow(
         await api.GET('/v1/transactions/{id}', { params: { path: { id } } }),
       ),
+  })
+}
+
+/** A language of the app, which the CSV export writes its format and its names in. */
+export type ExportLanguage = components['schemas']['Language']
+
+/** What the CSV export writes: the days from `from` to `to`, of all accounts or of one. */
+export type ExportQuery = {
+  from: Day
+  to: Day
+  accountId?: string
+  language: ExportLanguage
+}
+
+/** The export's file as the API sent it, and the lines the dialog shows of it. */
+export type TransactionsFile = { file: Blob; firstLines: string[] }
+
+/** The column names and four rows, as in the design canvas. */
+const PREVIEW_LINES = 5
+
+/**
+ * The CSV export of `query` (`GET /v1/transactions/export`), fetched once: the dialog shows its
+ * first lines and downloads the same bytes, the byte order mark included. Under `transactionsKey`,
+ * so a transaction recorded meanwhile makes it fetch again.
+ */
+export function useTransactionsExport(
+  query: ExportQuery,
+  { enabled = true } = {},
+) {
+  return useQuery({
+    queryKey: [...transactionsKey, 'export', query],
+    queryFn: async (): Promise<TransactionsFile> => {
+      const file = dataOrThrow(
+        await api.GET('/v1/transactions/export', {
+          params: { query },
+          parseAs: 'blob',
+        }),
+      )
+      return { file, firstLines: firstLines(await file.text(), PREVIEW_LINES) }
+    },
+    enabled,
   })
 }
 

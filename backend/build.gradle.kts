@@ -86,6 +86,11 @@ openApiGenerate {
     generateModelTests = false
     generateApiDocumentation = false
     generateModelDocumentation = false
+    // The CSV export (#146) is written while it is sent, from one snapshot of the ledger, so its
+    // controller answers a body that writes to the response rather than a Resource to read from.
+    schemaMappings = mapOf(
+        "TransactionsCsv" to "org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody",
+    )
     configOptions = mapOf(
         // The generator also writes converters from each enum's value in the spec, such as
         // groupBy=category, to its constant (CATEGORY). Under the application's package Spring finds

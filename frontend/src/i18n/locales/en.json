@@ -447,6 +447,29 @@
       "previous": "Previous month",
       "next": "Next month"
     },
+    "export": {
+      "action": "Export",
+      "title": "Export transactions",
+      "period": "Period",
+      "periods": {
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisYear": "This year",
+        "custom": "Custom"
+      },
+      "from": "From",
+      "to": "To",
+      "daysRequired": "Choose the first and the last day.",
+      "endsBeforeStart": "The last day is before the first.",
+      "accounts": "Accounts",
+      "preview": "The first rows",
+      "preparing": "Preparing the file…",
+      "prepareFailed": "Could not prepare the file.",
+      "noRows": "No transactions in this period: the file only has the column names.",
+      "transferNote": "A transfer has a row for each account it moves, so the rows of one account add up to its change, and all rows to income less spending.",
+      "formatNote": "In English: commas between columns and a decimal point. When the app is in Portuguese, the file uses semicolons and a decimal comma instead.",
+      "download": "Download CSV"
+    },
     "filters": {
       "type": "Type",
       "types": {
