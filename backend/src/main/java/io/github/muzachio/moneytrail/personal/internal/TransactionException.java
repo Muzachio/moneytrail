@@ -1,11 +1,15 @@
 package io.github.muzachio.moneytrail.personal.internal;
 
 import io.github.muzachio.moneytrail.shared.DomainException;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 
-/** The codes are listed in api/openapi.yaml (TransactionNotFound, ReversalConflict, TransactionRefused). */
+/**
+ * The codes are listed in api/openapi.yaml (TransactionNotFound, ReversalConflict, TransactionRefused,
+ * BadExportQuery).
+ */
 final class TransactionException extends DomainException {
 
     private TransactionException(HttpStatus status, String code, String message) {
@@ -75,6 +79,14 @@ final class TransactionException extends DomainException {
     static TransactionException currencyMismatch(String currencyCode) {
         return refused(
                 "currency_mismatch", "The amount is in " + currencyCode + ", not in the currency of its accounts.");
+    }
+
+    /** The export's period (api/openapi.yaml, BadExportQuery), with the reports' code for the same rule. */
+    static TransactionException invalidPeriod(LocalDate from, LocalDate to) {
+        return new TransactionException(
+                HttpStatus.BAD_REQUEST,
+                "invalid_period",
+                "The period ends on " + to + ", before it starts on " + from + ".");
     }
 
     // The same code as the schema rules' failures (api/openapi.yaml, BadRequest).

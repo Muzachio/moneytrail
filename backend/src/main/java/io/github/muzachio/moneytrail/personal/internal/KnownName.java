@@ -13,61 +13,64 @@ import java.util.Optional;
  *
  * <p>A category with one of these names keeps the key in {@code category_keys} and the English name
  * in the account's name, so the ledger's rule against repeated names (V8) compares known names in
- * one language: "Alimentação" and "Food" are the same name. The app's English translation of each
- * key is this English name; its Portuguese one, and V12's, the other half of the list.
+ * one language: "Alimentação" and "Food" are the same name. The app shows them from its own
+ * translations; the backend writes them only into files, such as the CSV export (#146), and
+ * KnownNameTranslationsTests keeps both names equal to the app's translations and to V12's list.
  */
 enum KnownName {
-    HOUSING(EXPENSE, "housing", "Housing"),
-    FOOD(EXPENSE, "food", "Food"),
-    TRANSPORT(EXPENSE, "transport", "Transport"),
-    BILLS(EXPENSE, "bills", "Bills"),
-    SHOPPING(EXPENSE, "shopping", "Shopping"),
-    LEISURE(EXPENSE, "leisure", "Leisure"),
-    HEALTH(EXPENSE, "health", "Health"),
-    OTHER(EXPENSE, "other", "Other"),
-    SALARY(INCOME, "salary", "Salary"),
-    REFUNDS(INCOME, "refunds", "Refunds"),
-    GIFTS(INCOME, "gifts", "Gifts"),
-    OTHER_INCOME(INCOME, "other-income", "Other income"),
-    GROCERIES(EXPENSE, "groceries", "Groceries"),
-    RESTAURANTS(EXPENSE, "restaurants", "Restaurants"),
-    RENT(EXPENSE, "rent", "Rent"),
-    CONDO_FEES(EXPENSE, "condo-fees", "Condo fees"),
-    ELECTRICITY(EXPENSE, "electricity", "Electricity"),
-    WATER(EXPENSE, "water", "Water"),
-    GAS(EXPENSE, "gas", "Gas"),
-    PHONE_INTERNET(EXPENSE, "phone-internet", "Phone and internet"),
-    SUBSCRIPTIONS(EXPENSE, "subscriptions", "Subscriptions"),
-    FUEL(EXPENSE, "fuel", "Fuel"),
-    TOLLS(EXPENSE, "tolls", "Tolls"),
-    INSURANCE(EXPENSE, "insurance", "Insurance"),
-    PHARMACY(EXPENSE, "pharmacy", "Pharmacy"),
-    PERSONAL_CARE(EXPENSE, "personal-care", "Personal care"),
-    CLOTHES(EXPENSE, "clothes", "Clothes"),
-    GYM(EXPENSE, "gym", "Gym"),
-    EDUCATION(EXPENSE, "education", "Education"),
-    KIDS(EXPENSE, "kids", "Kids"),
-    PETS(EXPENSE, "pets", "Pets"),
-    TRAVEL(EXPENSE, "travel", "Travel"),
-    GIFTS_GIVEN(EXPENSE, "gifts-given", "Gifts"),
-    TAXES(EXPENSE, "taxes", "Taxes"),
-    FREELANCE(INCOME, "freelance", "Freelance"),
-    BONUS(INCOME, "bonus", "Bonus"),
-    INTEREST(INCOME, "interest", "Interest"),
-    DIVIDENDS(INCOME, "dividends", "Dividends"),
-    HOLIDAY_ALLOWANCE(INCOME, "holiday-allowance", "Holiday allowance"),
-    CHRISTMAS_ALLOWANCE(INCOME, "christmas-allowance", "Christmas allowance"),
-    SALES(INCOME, "sales", "Sales"),
-    PENSION(INCOME, "pension", "Pension");
+    HOUSING(EXPENSE, "housing", "Housing", "Casa"),
+    FOOD(EXPENSE, "food", "Food", "Alimentação"),
+    TRANSPORT(EXPENSE, "transport", "Transport", "Transportes"),
+    BILLS(EXPENSE, "bills", "Bills", "Faturas"),
+    SHOPPING(EXPENSE, "shopping", "Shopping", "Compras"),
+    LEISURE(EXPENSE, "leisure", "Leisure", "Lazer"),
+    HEALTH(EXPENSE, "health", "Health", "Saúde"),
+    OTHER(EXPENSE, "other", "Other", "Outros"),
+    SALARY(INCOME, "salary", "Salary", "Salário"),
+    REFUNDS(INCOME, "refunds", "Refunds", "Reembolsos"),
+    GIFTS(INCOME, "gifts", "Gifts", "Presentes"),
+    OTHER_INCOME(INCOME, "other-income", "Other income", "Outras receitas"),
+    GROCERIES(EXPENSE, "groceries", "Groceries", "Supermercado"),
+    RESTAURANTS(EXPENSE, "restaurants", "Restaurants", "Restaurantes"),
+    RENT(EXPENSE, "rent", "Rent", "Renda"),
+    CONDO_FEES(EXPENSE, "condo-fees", "Condo fees", "Condomínio"),
+    ELECTRICITY(EXPENSE, "electricity", "Electricity", "Luz"),
+    WATER(EXPENSE, "water", "Water", "Água"),
+    GAS(EXPENSE, "gas", "Gas", "Gás"),
+    PHONE_INTERNET(EXPENSE, "phone-internet", "Phone and internet", "Telecomunicações"),
+    SUBSCRIPTIONS(EXPENSE, "subscriptions", "Subscriptions", "Subscrições"),
+    FUEL(EXPENSE, "fuel", "Fuel", "Combustível"),
+    TOLLS(EXPENSE, "tolls", "Tolls", "Portagens"),
+    INSURANCE(EXPENSE, "insurance", "Insurance", "Seguros"),
+    PHARMACY(EXPENSE, "pharmacy", "Pharmacy", "Farmácia"),
+    PERSONAL_CARE(EXPENSE, "personal-care", "Personal care", "Cuidados pessoais"),
+    CLOTHES(EXPENSE, "clothes", "Clothes", "Roupa"),
+    GYM(EXPENSE, "gym", "Gym", "Ginásio"),
+    EDUCATION(EXPENSE, "education", "Education", "Educação"),
+    KIDS(EXPENSE, "kids", "Kids", "Filhos"),
+    PETS(EXPENSE, "pets", "Pets", "Animais"),
+    TRAVEL(EXPENSE, "travel", "Travel", "Viagens"),
+    GIFTS_GIVEN(EXPENSE, "gifts-given", "Gifts", "Presentes"),
+    TAXES(EXPENSE, "taxes", "Taxes", "Impostos"),
+    FREELANCE(INCOME, "freelance", "Freelance", "Trabalhos extra"),
+    BONUS(INCOME, "bonus", "Bonus", "Bónus"),
+    INTEREST(INCOME, "interest", "Interest", "Juros"),
+    DIVIDENDS(INCOME, "dividends", "Dividends", "Dividendos"),
+    HOLIDAY_ALLOWANCE(INCOME, "holiday-allowance", "Holiday allowance", "Subsídio de férias"),
+    CHRISTMAS_ALLOWANCE(INCOME, "christmas-allowance", "Christmas allowance", "Subsídio de Natal"),
+    SALES(INCOME, "sales", "Sales", "Vendas"),
+    PENSION(INCOME, "pension", "Pension", "Reforma");
 
     private final AccountKind kind;
     private final String key;
     private final String english;
+    private final String portuguese;
 
-    KnownName(AccountKind kind, String key, String english) {
+    KnownName(AccountKind kind, String key, String english, String portuguese) {
         this.kind = kind;
         this.key = key;
         this.english = english;
+        this.portuguese = portuguese;
     }
 
     AccountKind kind() {
@@ -82,6 +85,11 @@ enum KnownName {
     /** The name kept as the account's name, which the rule against repeated names compares. */
     String english() {
         return english;
+    }
+
+    /** The name the app shows in Portuguese (pt-PT). */
+    String portuguese() {
+        return portuguese;
     }
 
     static Optional<KnownName> of(String key) {

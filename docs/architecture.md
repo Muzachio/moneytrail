@@ -537,7 +537,7 @@ GET    /oauth2/authorization/google · POST /logout          (Spring Security)
 GET|POST         /v1/accounts           PATCH /v1/accounts/{id} (rename/retype/archive/restore only)
 GET|POST         /v1/categories         PATCH /v1/categories/{id} (rename/archive only)
 GET|POST         /v1/transactions       GET /v1/transactions/{id}   (with their origin)
-GET              /v1/transactions/export?from=&to=&accountId=   (CSV download)
+GET              /v1/transactions/export?from=&to=&accountId=&language=   (CSV download, streamed)
 POST             /v1/transactions/{id}/reverse
 POST             /v1/transactions/{id}/account   (a group share's paying account)
 GET              /v1/reports/spending?from=&to=&groupBy=category|month

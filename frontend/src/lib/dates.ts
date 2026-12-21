@@ -234,3 +234,16 @@ export function formatDayRange(from: Day, to: Day, language: string) {
     timeZone: 'UTC',
   }).formatRange(utcDate(from), utcDate(to))
 }
+
+/**
+ * The same with the year, for a period that may cross one: "1–31 December 2026",
+ * "1 November – 27 December 2026", "1 de janeiro – 31 de dezembro de 2026".
+ */
+export function formatPeriod(from: Day, to: Day, language: string) {
+  return formatter(language, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).formatRange(utcDate(from), utcDate(to))
+}

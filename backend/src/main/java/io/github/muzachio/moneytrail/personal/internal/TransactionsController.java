@@ -5,6 +5,7 @@ import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.shared.Money;
 import io.github.muzachio.moneytrail.shared.api.TransactionsApi;
 import io.github.muzachio.moneytrail.shared.api.model.GroupEntryType;
+import io.github.muzachio.moneytrail.shared.api.model.Language;
 import io.github.muzachio.moneytrail.shared.api.model.MonthSummary;
 import io.github.muzachio.moneytrail.shared.api.model.NewTransaction;
 import io.github.muzachio.moneytrail.shared.api.model.PositiveMoney;
@@ -17,14 +18,20 @@ import io.github.muzachio.moneytrail.shared.api.model.TransactionGroupLink;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionOriginKind;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionReversal;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionType;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Currency;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 /**
  * The {@code POST}s take the {@code Idempotency-Key} header (api/openapi.yaml), so
@@ -33,10 +40,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class TransactionsController implements TransactionsApi {
 
-    private final Transactions transactions;
+    private static final MediaType CSV = new MediaType("text", "csv", StandardCharsets.UTF_8);
 
-    TransactionsController(Transactions transactions) {
+    private final Transactions transactions;
+    private final TransactionExports exports;
+
+    TransactionsController(Transactions transactions, TransactionExports exports) {
         this.transactions = transactions;
+        this.exports = exports;
     }
 
     @Override
@@ -66,6 +77,26 @@ class TransactionsController implements TransactionsApi {
                 categoryId,
                 q == null || q.isBlank() ? null : q.strip());
         return ResponseEntity.ok(toApi(transactions.list(SignedIn.userId(), filter, cursor, limit)));
+    }
+
+    /**
+     * The period and the account are checked here, in the request; the file is written afterwards,
+     * while it is sent (Spring MVC runs the body on its task executor). The user is read here too,
+     * since the security context belongs to the request's thread.
+     */
+    @Override
+    public ResponseEntity<StreamingResponseBody> exportTransactions(
+            LocalDate from, LocalDate to, @Nullable UUID accountId, Language language) {
+        TransactionExports.Export export = exports.prepare(SignedIn.userId(), from, to, accountId, toCsv(language));
+        return ResponseEntity.ok()
+                .contentType(CSV)
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename(export.fileName())
+                                .build()
+                                .toString())
+                .body(out -> exports.write(export, out));
     }
 
     @Override
@@ -247,6 +278,13 @@ class TransactionsController implements TransactionsApi {
             case EXPENSE -> UserTransaction.Type.EXPENSE;
             case INCOME -> UserTransaction.Type.INCOME;
             case TRANSFER -> UserTransaction.Type.TRANSFER;
+        };
+    }
+
+    private static CsvLanguage toCsv(Language language) {
+        return switch (language) {
+            case EN -> CsvLanguage.ENGLISH;
+            case PT_PT -> CsvLanguage.PORTUGUESE;
         };
     }
 

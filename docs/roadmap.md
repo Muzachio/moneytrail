@@ -60,7 +60,7 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 - [ ] Recurring rules + daily job at 03:00 UTC (ShedLock) (#141)
 - [ ] Email through Resend (#143)
 - [ ] Budgets + `TransactionRecorded` / `TransactionReversed` listener → email alerts at 80% / 100% (#144)
-- [ ] CSV export of transactions, moved from M4 (#146)
+- [x] CSV export of transactions, moved from M4 (#146)
 - [ ] CSV import: upload, column mapping, duplicate detection, confirmed asynchronously, report (#147)
 - [ ] Automation UI: receipt scanning, recurring transactions, budgets and CSV import, on desktop
   and phone (#140, #142, #145, #148)
