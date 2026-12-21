@@ -54,7 +54,7 @@
   "privacy": {
     "title": "Privacidade",
     "lead": "O MoneyTrail é um projeto pessoal, usado por alguns amigos convidados. Esta página diz o que guarda sobre ti, onde o guarda e quem o pode ver.",
-    "updated": "Última atualização: novembro de 2026",
+    "updated": "Última atualização: dezembro de 2026",
     "back": "Voltar ao MoneyTrail",
     "stored": {
       "title": "O que fica guardado",
@@ -81,6 +81,13 @@
     "rights": {
       "title": "Pedir uma cópia ou apagar os dados",
       "ask": "Para receberes uma cópia dos teus dados, ou para os apagares, pede diretamente a quem mantém a app. Por agora é feito à mão; está previsto poderes fazê-lo tu na app a partir da versão 0.4."
+    },
+    "receipts": {
+      "title": "Faturas que lês",
+      "kept": "Do código QR de uma fatura, o MoneyTrail guarda o NIF da loja, o tipo, o número e o código único (ATCUD) do documento, a data, o IVA e o total, com o movimento que registas. Nada mais do código fica guardado, nem o texto do código.",
+      "yourTaxId": "O teu NIF e o teu país, quando a fatura os tem, são retirados no teu telemóvel ou computador antes de o código ser enviado. Nunca chegam ao MoneyTrail.",
+      "camera": "O que a câmara vê, ou a foto que escolhes, é lido no teu dispositivo e nunca é enviado: só segue o texto do código.",
+      "shops": "O nome e a categoria que dás a uma loja ficam guardados só para ti, para preencher a próxima fatura dela. Mais ninguém os vê, e nenhum serviço externo é consultado sobre a loja."
     }
   },
   "summary": {
@@ -199,7 +206,9 @@
     "paymentToSelf": "Ninguém se pode pagar a si próprio. Escolhe duas pessoas diferentes.",
     "accountFromGroup": "A conta de um grupo só regista a tua parte no grupo. Escolhe uma das tuas contas.",
     "transactionFromGroup": "Isto vem de um grupo: muda-o no grupo.",
-    "mirrorCurrencyMismatch": "Este grupo está noutra moeda que as tuas contas, por isso não pode ser registado nelas."
+    "mirrorCurrencyMismatch": "Este grupo está noutra moeda que as tuas contas, por isso não pode ser registado nelas.",
+    "receiptAlreadyRecorded": "Esta fatura já está registada. Para a registares outra vez, estorna primeiro esse movimento.",
+    "receiptRefused": "Isto não é uma fatura que o MoneyTrail possa registar."
   },
   "rowMenu": {
     "label": "Mais ações para {{name}}",
@@ -590,7 +599,8 @@
       "entryCancels": "{{when}} · lançamento {{entry}} anula {{cancelled}}",
       "note": "Editar nunca reescreve o histórico. O MoneyTrail anula o original com um lançamento exatamente oposto e depois regista o corrigido."
     },
-    "fromGroup": "Grupo"
+    "fromGroup": "Grupo",
+    "fromReceipt": "De uma fatura"
   },
   "notFound": {
     "title": "Página não encontrada",
@@ -1040,5 +1050,113 @@
     "paidFrom": "Pago com",
     "receivedInto": "Recebido em",
     "save": "Guardar"
+  },
+  "receipts": {
+    "scan": "Ler uma fatura",
+    "modes": {
+      "label": "Como ler o código",
+      "camera": "Câmara",
+      "paste": "Colar ou foto"
+    },
+    "camera": {
+      "starting": "A ligar a câmara…",
+      "looking": "À procura do código QR…",
+      "hint": "Mantém a fatura esticada. O MoneyTrail lê o código assim que ele fica dentro da moldura.",
+      "phoneHint": "Mantém a fatura esticada, com o código QR dentro da moldura.",
+      "denied": {
+        "title": "O MoneyTrail não pode usar a câmara",
+        "description": "Permite a câmara para este site nas definições do navegador, ou usa antes o texto do código ou uma foto."
+      },
+      "missing": {
+        "title": "Não há câmara para usar",
+        "description": "Este dispositivo não tem uma câmara que o MoneyTrail possa usar. Usa antes o texto do código ou uma foto."
+      },
+      "failed": {
+        "title": "A câmara não arrancou",
+        "description": "Pode estar a ser usada por outra app. Fecha essa app e tenta novamente, ou usa antes o texto do código ou uma foto."
+      },
+      "tryAgain": "Tentar a câmara novamente",
+      "useOther": "Colar o código ou escolher uma foto",
+      "use": "Usar a câmara"
+    },
+    "paste": {
+      "label": "Cola o texto do código",
+      "placeholder": "A:509421733*B:…*C:PT*D:FS*E:N*F:20261226*G:FS 1A2026/4821*…",
+      "hint": "De uma app de leitura de códigos QR, ou copiado do PDF da fatura.",
+      "required": "Cola primeiro o texto do código.",
+      "read": "Ler o código",
+      "phone": "Colar o código"
+    },
+    "or": "ou",
+    "photo": {
+      "pick": "Escolher uma foto do código QR",
+      "phone": "Escolher uma foto",
+      "hint": "A foto é lida neste dispositivo. Só é enviado o texto do código.",
+      "phoneHint": "A foto é lida neste telemóvel. Só é enviado o texto do código, sem o teu NIF.",
+      "noCode": "Não foi encontrado nenhum código QR nessa foto. Escolhe uma em que o código esteja todo nítido.",
+      "notImage": "Não foi possível abrir esse ficheiro como foto. Escolhe outro."
+    },
+    "reading": "A ler a fatura…",
+    "privacyNote": "Se a fatura tiver o teu NIF, ele é retirado neste dispositivo antes de qualquer envio.",
+    "taxIdRemoved": "O teu NIF foi retirado antes do envio",
+    "byHand": "Escrever à mão",
+    "refused": {
+      "title": "Esse código não é de uma fatura portuguesa",
+      "camera": "Aponta a câmara para o código QR no fundo da fatura, junto ao ATCUD.",
+      "text": "Confirma que é o texto completo do código QR no fundo da fatura.",
+      "notSupported": "O MoneyTrail regista faturas, faturas simplificadas, faturas-recibo e notas de crédito. Este documento não é nenhum deles.",
+      "notNormal": "Este documento foi anulado ou não é um documento normal, por isso não há nada a registar.",
+      "zeroTotal": "O total desta fatura é zero, por isso não há nada a registar."
+    },
+    "documentTypes": {
+      "FT": "Fatura",
+      "FS": "Fatura simplificada",
+      "FR": "Fatura-recibo",
+      "NC": "Nota de crédito"
+    },
+    "document": "{{type}} {{id}}",
+    "newShop": "Loja com o NIF {{taxId}}",
+    "totals": "Total {{total}} · IVA {{tax}}",
+    "scanAgain": "Ler outra vez",
+    "form": {
+      "title": {
+        "EXPENSE": "Nova despesa",
+        "INCOME": "Nova receita"
+      },
+      "label": "Fatura",
+      "fromReceipt": "Da fatura",
+      "descriptionRemembered": "Nome lembrado para esta loja, NIF {{taxId}}.",
+      "descriptionNew": "Dá um nome a esta loja uma vez. Da próxima, o MoneyTrail preenche o nome e a categoria.",
+      "categoryRemembered": "Lembrada",
+      "categoryWithName": "Lembrada com o nome"
+    },
+    "already": {
+      "title": "Esta fatura já está registada",
+      "description": "Está nos teus movimentos de {{day}}: {{description}}, {{amount}}.",
+      "reverseFirst": "Para a registares outra vez, estorna primeiro esse movimento.",
+      "open": "Abrir esse movimento",
+      "phoneTitle": "Já registada",
+      "another": "Ler outra fatura"
+    },
+    "read": {
+      "label": "Fatura lida",
+      "remembered": "{{category}} · lembrada para esta loja",
+      "date": "Data",
+      "tax": "IVA",
+      "document": "Documento",
+      "change": "Alterar os detalhes"
+    },
+    "origin": {
+      "title": "De uma fatura",
+      "taxId": "NIF da loja",
+      "document": "Documento",
+      "atcud": "ATCUD",
+      "tax": "IVA",
+      "total": "Total da fatura",
+      "issuedOn": "Data da fatura",
+      "note": "O teu NIF nunca fica guardado, mesmo quando a fatura o tem.",
+      "loading": "A carregar a fatura…",
+      "loadFailed": "Não foi possível carregar a fatura."
+    }
   }
 }

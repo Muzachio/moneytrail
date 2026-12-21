@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import type { ScannedReceipt } from '@/api/invoices'
 import { useCurrentUser } from '@/api/session'
 import { AccountMenu } from '@/components/AccountMenu'
 import { ApiStatus } from '@/components/ApiStatus'
@@ -11,6 +12,7 @@ import type {
   AppOutletContext,
   CentreAction,
 } from '@/components/newTransaction'
+import { PhoneReceiptScanner } from '@/components/receipts/PhoneReceiptScanner'
 import { TransactionDialog } from '@/components/transactions/TransactionDialog'
 import { Button } from '@/components/ui/button'
 import { returningFromSignIn } from '@/lib/invites'
@@ -34,15 +36,29 @@ export function AppLayout() {
   // design canvas; the header keeps the name, the API's status and the account menu.
   const wide = useWideScreen()
   const [adding, setAdding] = useState(false)
+  // The dialog's empty form, unless it starts by scanning a receipt or from one read already.
+  const [addStart, setAddStart] = useState<'scan' | ScannedReceipt>()
+  // The phone's full-screen receipt scanner.
+  const [scanning, setScanning] = useState(false)
   // The header's button, the bottom tabs' one, or another one a page offers, such as the empty
-  // list's.
+  // list's or the Summary's scan button.
   const [addOpener, setAddOpener] = useState<HTMLElement | null>(null)
   // What a page puts on the bottom tabs' centre button instead, such as a group's new expense.
   const [centreAction, setCentreAction] = useState<CentreAction | null>(null)
   const outletContext: AppOutletContext = {
     newTransaction: (opener) => {
       setAddOpener(opener)
+      setAddStart(undefined)
       setAdding(true)
+    },
+    scanReceipt: (opener) => {
+      setAddOpener(opener)
+      if (wide) {
+        setAddStart('scan')
+        setAdding(true)
+      } else {
+        setScanning(true)
+      }
     },
     setCentreAction,
   }
@@ -134,11 +150,24 @@ export function AppLayout() {
           centreAction={centreAction}
         />
       )}
+      {user && !wide && (
+        <PhoneReceiptScanner
+          open={scanning}
+          onOpenChange={setScanning}
+          onEdit={(receipt) => {
+            setScanning(false)
+            setAddStart(receipt)
+            setAdding(true)
+          }}
+          returnFocusTo={addOpener}
+        />
+      )}
       {user && (
         <TransactionDialog
           open={adding}
           onOpenChange={setAdding}
           returnFocusTo={addOpener}
+          start={addStart}
         />
       )}
     </div>

@@ -209,7 +209,11 @@ export function fakeTransactions(
     if (replacement === undefined) {
       return detail(id)
     }
-    const correction = version(replacement, true)
+    // As the API: a correction keeps where the transaction came from, such as its receipt.
+    const correction = {
+      ...version(replacement, true),
+      ...(reversed.origin !== undefined && { origin: reversed.origin }),
+    }
     versions.push(correction)
     trail.push({
       entryId: correction.id,

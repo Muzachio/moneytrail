@@ -122,7 +122,7 @@ export function useTransactionsExport(
  * month's change) and the reports (the summary) are fetched again. Waited for, so the list is up
  * to date when a dialog closes.
  */
-function useRefetchAfterMoneyMoved() {
+export function useRefetchAfterMoneyMoved() {
   const queryClient = useQueryClient()
   return () =>
     Promise.all([

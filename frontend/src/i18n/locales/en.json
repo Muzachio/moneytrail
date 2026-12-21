@@ -54,7 +54,7 @@
   "privacy": {
     "title": "Privacy",
     "lead": "MoneyTrail is a personal project used by a few invited friends. This page says what it keeps about you, where it keeps it and who can see it.",
-    "updated": "Last updated: November 2026",
+    "updated": "Last updated: December 2026",
     "back": "Back to MoneyTrail",
     "stored": {
       "title": "What is stored",
@@ -81,6 +81,13 @@
     "rights": {
       "title": "Asking for a copy or for deletion",
       "ask": "To get a copy of your data, or to have it deleted, ask the maintainer directly. For now this is done by hand; doing it yourself in the app is planned for version 0.4."
+    },
+    "receipts": {
+      "title": "Receipts you scan",
+      "kept": "From a receipt's QR code, MoneyTrail keeps the shop's tax ID, the document's type, number and unique code (ATCUD), its date, its VAT and its total, with the transaction you record. Nothing else in the code is kept, and neither is the code's text.",
+      "yourTaxId": "Your own tax ID (NIF) and country, when the receipt has them, are removed on your phone or computer before the code is sent. They never reach MoneyTrail.",
+      "camera": "What the camera sees, or a photo you pick, is read on your device and never uploaded: only the code's text is sent.",
+      "shops": "The name and category you give a shop are remembered for you alone, to fill in your next receipt from it. Nobody else sees them, and no outside service is asked about the shop."
     }
   },
   "summary": {
@@ -198,7 +205,9 @@
     "paymentToSelf": "Someone cannot pay themselves. Pick two different people.",
     "accountFromGroup": "A group's account only records your share of the group. Pick one of your own accounts.",
     "transactionFromGroup": "This comes from a group: change it in the group.",
-    "mirrorCurrencyMismatch": "This group is in another currency than your accounts, so it cannot be recorded in them."
+    "mirrorCurrencyMismatch": "This group is in another currency than your accounts, so it cannot be recorded in them.",
+    "receiptAlreadyRecorded": "This receipt is already recorded. To record it again, reverse that transaction first.",
+    "receiptRefused": "This is not a receipt MoneyTrail can record."
   },
   "rowMenu": {
     "label": "More actions for {{name}}",
@@ -587,7 +596,8 @@
       "entryCancels": "{{when}} · entry {{entry}} cancels {{cancelled}}",
       "note": "Edits never overwrite history. MoneyTrail cancels the original with an exact opposite entry, then records the corrected one."
     },
-    "fromGroup": "Group"
+    "fromGroup": "Group",
+    "fromReceipt": "From a receipt"
   },
   "notFound": {
     "title": "Page not found",
@@ -1029,5 +1039,113 @@
     "paidFrom": "Paid from",
     "receivedInto": "Received into",
     "save": "Save"
+  },
+  "receipts": {
+    "scan": "Scan a receipt",
+    "modes": {
+      "label": "How to read the code",
+      "camera": "Camera",
+      "paste": "Paste or photo"
+    },
+    "camera": {
+      "starting": "Starting the camera…",
+      "looking": "Looking for the QR code…",
+      "hint": "Hold the receipt flat. MoneyTrail reads the code as soon as it is inside the frame.",
+      "phoneHint": "Hold the receipt flat, with the QR code inside the frame.",
+      "denied": {
+        "title": "MoneyTrail can't use the camera",
+        "description": "Allow the camera for this site in your browser's settings, or use the code's text or a photo instead."
+      },
+      "missing": {
+        "title": "There is no camera to use",
+        "description": "This device has no camera MoneyTrail can use. Use the code's text or a photo instead."
+      },
+      "failed": {
+        "title": "The camera did not start",
+        "description": "Another app may be using it. Close that app and try again, or use the code's text or a photo instead."
+      },
+      "tryAgain": "Try the camera again",
+      "useOther": "Paste the code or pick a photo",
+      "use": "Use the camera"
+    },
+    "paste": {
+      "label": "Paste the code's text",
+      "placeholder": "A:509421733*B:…*C:PT*D:FS*E:N*F:20261226*G:FS 1A2026/4821*…",
+      "hint": "From a QR scanner app, or copied from the receipt's PDF.",
+      "required": "Paste the code's text first.",
+      "read": "Read the code",
+      "phone": "Paste the code"
+    },
+    "or": "or",
+    "photo": {
+      "pick": "Pick a photo of the QR code",
+      "phone": "Pick a photo",
+      "hint": "The photo is read on this device. Only the code's text is sent.",
+      "phoneHint": "The photo is read on this phone. Only the code's text is sent, without your own tax ID.",
+      "noCode": "No QR code was found in that photo. Pick one where the whole code is sharp.",
+      "notImage": "That file could not be opened as a photo. Pick another one."
+    },
+    "reading": "Reading the receipt…",
+    "privacyNote": "If the receipt carries your own tax ID (NIF), it is removed on this device before anything is sent.",
+    "taxIdRemoved": "Your own tax ID was removed before sending",
+    "byHand": "Enter it by hand",
+    "refused": {
+      "title": "That code is not from a Portuguese receipt",
+      "camera": "Point the camera at the QR code at the bottom of the receipt, next to the ATCUD.",
+      "text": "Check that it is the whole text of the QR code at the bottom of the receipt.",
+      "notSupported": "MoneyTrail records invoices, simplified invoices, invoice-receipts and credit notes. This document is none of them.",
+      "notNormal": "This document was cancelled or is not a normal one, so there is nothing to record.",
+      "zeroTotal": "This receipt's total is zero, so there is nothing to record."
+    },
+    "documentTypes": {
+      "FT": "Invoice",
+      "FS": "Simplified invoice",
+      "FR": "Invoice-receipt",
+      "NC": "Credit note"
+    },
+    "document": "{{type}} {{id}}",
+    "newShop": "Shop with tax ID {{taxId}}",
+    "totals": "Total {{total}} · VAT {{tax}}",
+    "scanAgain": "Scan again",
+    "form": {
+      "title": {
+        "EXPENSE": "New expense",
+        "INCOME": "New income"
+      },
+      "label": "Receipt",
+      "fromReceipt": "From the receipt",
+      "descriptionRemembered": "Name remembered for this shop, tax ID {{taxId}}.",
+      "descriptionNew": "Name this shop once. Next time, MoneyTrail fills in the name and the category.",
+      "categoryRemembered": "Remembered",
+      "categoryWithName": "Remembered with the name"
+    },
+    "already": {
+      "title": "This receipt is already recorded",
+      "description": "It is in your transactions on {{day}}: {{description}}, {{amount}}.",
+      "reverseFirst": "To record it again, reverse that transaction first.",
+      "open": "Open that transaction",
+      "phoneTitle": "Already recorded",
+      "another": "Scan another receipt"
+    },
+    "read": {
+      "label": "Receipt read",
+      "remembered": "{{category}} · remembered for this shop",
+      "date": "Date",
+      "tax": "VAT",
+      "document": "Document",
+      "change": "Change the details"
+    },
+    "origin": {
+      "title": "From a receipt",
+      "taxId": "Shop tax ID",
+      "document": "Document",
+      "atcud": "ATCUD",
+      "tax": "VAT",
+      "total": "Receipt total",
+      "issuedOn": "Receipt date",
+      "note": "Your own tax ID is never kept, even when the receipt has it.",
+      "loading": "Loading the receipt…",
+      "loadFailed": "Could not load the receipt."
+    }
   }
 }

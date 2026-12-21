@@ -10,6 +10,7 @@ import type {
 import { useTransactions } from '@/api/transactions'
 import { useNewTransaction } from '@/components/newTransaction'
 import { LoadFailed, Loading } from '@/components/QueryState'
+import { ReceiptMark } from '@/components/receipts/ReceiptOrigin'
 import { useLedgerNames } from '@/components/transactions/useLedgerNames'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -274,6 +275,7 @@ function TransactionRow({
           <span className="truncate font-medium">
             {transaction.description}
           </span>
+          <ReceiptMark transaction={transaction} />
           {transaction.edited && (
             <Badge variant="outline" className="text-foreground/70">
               {t('transactions.edited')}
