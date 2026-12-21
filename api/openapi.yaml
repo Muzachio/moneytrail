@@ -55,6 +55,11 @@ tags:
     description: |
       A member's share of a group's expenses and payments, recorded in their own ledger too when they
       turn it on for that group (docs/adr/0015-group-shares-in-the-personal-ledger.md).
+  - name: invoices
+    description: |
+      Receipts read from the fiscal QR code of Portuguese invoices, recorded as transactions, and
+      what each user told the app about the merchants they buy from
+      (docs/adr/0019-receipts-from-the-fiscal-qr-code.md).
 security:
   - sessionCookie: []
 paths:
@@ -1460,6 +1465,110 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/InviteNotValid'
+  /v1/invoices/parse:
+    post:
+      operationId: parseReceipt
+      tags: [invoices]
+      summary: Read a receipt's QR code into a draft transaction
+      description: |
+        Reads the text of the fiscal QR code on a Portuguese invoice and returns what the transaction
+        dialog starts from: the date, the total, the tax, whether it is an expense or an income, and
+        what the user told the app about the merchant when they last saved one of its receipts. It
+        also says whether this receipt is already recorded, with its transaction. It writes nothing,
+        so it takes no `Idempotency-Key`.
+
+        Invoices, simplified invoices and invoice-receipts (`FT`, `FS`, `FR`) are expenses; credit
+        notes (`NC`) are income: money that came back. Any other document, and a document that is not
+        a normal one (a cancelled invoice), answer `422`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReceiptScan'
+      responses:
+        '200':
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptDraft'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/ReceiptQrRefused'
+  /v1/invoices:
+    post:
+      operationId: createReceipt
+      tags: [invoices]
+      summary: Record a receipt as a transaction and remember its merchant
+      description: |
+        Reads the QR code's text again, rather than trusting a draft, and in one database
+        transaction:
+
+        - records an expense (an invoice) or an income (a credit note) with the account, category and
+          description chosen, and the receipt's total and date unless `amount` or `occurredOn` say
+          otherwise (part of it paid in cash, say). The transaction follows the rules of
+          `POST /v1/transactions` and answers its codes; its `origin` is this receipt, and it is
+          edited and reversed as any other transaction;
+        - stores the receipt as the code gave it (`Receipt`), never the code's text;
+        - remembers, for this user, the merchant's name (the description) and, for an invoice, its
+          category, which the next draft from that merchant starts from. A credit note's category,
+          usually Refunds, says nothing about what the shop sells, so it is not remembered.
+
+        A receipt is already recorded while a transaction recorded from a receipt with the same
+        merchant tax ID and document id, edited or not, is in effect (`409 receipt_already_recorded`).
+        Once that transaction is reversed, the receipt can be recorded again. Only the user's own
+        receipts count.
+
+        It moves money, so it takes an `Idempotency-Key`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewReceipt'
+      responses:
+        '201':
+          description: The stored receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          $ref: '#/components/responses/ReceiptConflict'
+        '422':
+          $ref: '#/components/responses/ReceiptRefused'
+  /v1/invoices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ReceiptId'
+    get:
+      operationId: getReceipt
+      tags: [invoices]
+      summary: Get a receipt
+      description: |
+        A receipt the user recorded, as its QR code gave it, for the detail of the transaction
+        recorded from it (its `origin.sourceId`). It stays readable after that transaction is
+        reversed.
+      responses:
+        '200':
+          description: The receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ReceiptNotFound'
 components:
   securitySchemes:
     sessionCookie:
@@ -1522,6 +1631,14 @@ components:
       name: inviteId
       in: path
       required: true
+      schema:
+        type: string
+        format: uuid
+    ReceiptId:
+      name: id
+      in: path
+      required: true
+      description: The receipt's id, the `origin.sourceId` of the transaction recorded from it.
       schema:
         type: string
         format: uuid
@@ -1957,6 +2074,77 @@ components:
             status: 404
             detail: This invite link no longer works.
             code: invite_not_found
+    ReceiptQrRefused:
+      description: |
+        The text is not the QR code of a receipt the app records. `code` says why, and the message
+        names the field by its letter, never its value:
+
+        - `receipt_qr_unreadable`: it is not made of fields such as `A:value` separated by `*`.
+        - `receipt_qr_field_missing`: a field the app needs (A, D, E, F, G, H, N or O) is missing.
+        - `receipt_qr_field_malformed`: a field is malformed or given twice: a tax ID that is not nine
+          digits, a date that is not a real `YYYYMMDD` day, an amount with a sign, a comma or more
+          than two decimals, a document id or ATCUD that is empty, too long or holds control
+          characters.
+        - `receipt_qr_merchant_tax_id_invalid`: the merchant's tax ID (A) has a wrong check digit.
+        - `receipt_qr_document_type_not_supported`: the document (D) is not an invoice, a simplified
+          invoice, an invoice-receipt or a credit note.
+        - `receipt_qr_document_not_normal`: the document's status (E) is not normal (`N`), such as a
+          cancelled one.
+        - `receipt_qr_total_not_above_zero`: the total (O) is zero.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: Field O (the total) is malformed.
+            code: receipt_qr_field_malformed
+    ReceiptRefused:
+      description: |
+        The request is well formed, but the receipt cannot be recorded. `code` says why: one of the
+        codes of `ReceiptQrRefused`, about the QR code's text, or one of `TransactionRefused`, about
+        the transaction (`account_not_found`, `category_not_found`, `category_kind_mismatch`,
+        `account_archived`, `category_archived`, `account_from_group`, `currency_mismatch`), or
+        `idempotency_key_reused` (see `IdempotencyKeyReused`). A credit note is an income, so it
+        needs an income category.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: Field E (the document status) says the document is not a normal one (N).
+            code: receipt_qr_document_not_normal
+    ReceiptConflict:
+      description: |
+        `receipt_already_recorded`: a receipt with the same merchant tax ID and document id is
+        recorded already, and its transaction, edited or not, is still in effect; the draft says
+        which one. Reversing that transaction lets the receipt be recorded again.
+        `idempotency_key_in_use`: see `IdempotencyKeyInUse`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Conflict
+            status: 409
+            detail: This receipt is already recorded, in transaction 0193f6a2-6b1e-7c4d-9a2f-3e5d7c9b1a20.
+            code: receipt_already_recorded
+    ReceiptNotFound:
+      description: |
+        The user has no receipt with this id. Another user's receipt answers the same, so whether it
+        exists is not revealed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Not Found
+            status: 404
+            detail: There is no receipt with this id.
+            code: receipt_not_found
   schemas:
     Health:
       type: object
@@ -3619,6 +3807,158 @@ components:
         alreadyMember:
           type: boolean
           description: The signed-in person is a member already; accepting changes nothing.
+    ReceiptQrCode:
+      type: string
+      minLength: 1
+      # Well above the longest code the AT's specification allows, which is under a thousand.
+      maxLength: 2000
+      description: |
+        The text of a receipt's fiscal QR code, fields such as `A:500000000` separated by `*`, with
+        the buyer's tax ID and country (fields B and C) removed by the app before sending. The server
+        drops them again for a client that did not, and never keeps, logs or returns the text
+        (docs/adr/0019-receipts-from-the-fiscal-qr-code.md).
+      example: A:500000000*D:FS*E:N*F:20261103*G:FS 1/42*H:JJ4D5RTY-42*N:0.40*O:2.10
+    ReceiptScan:
+      type: object
+      required: [qrCode]
+      properties:
+        qrCode:
+          $ref: '#/components/schemas/ReceiptQrCode'
+    MerchantTaxId:
+      type: string
+      pattern: '^[0-9]{9}$'
+      description: The merchant's Portuguese tax ID, nine digits with a valid check digit.
+      example: '500000000'
+    ReceiptDocumentType:
+      type: string
+      enum: [FT, FS, FR, NC]
+      description: |
+        The document, by the code the QR code gives it: `FT` an invoice, `FS` a simplified invoice,
+        `FR` an invoice-receipt, all three recorded as expenses; `NC` a credit note, recorded as an
+        income.
+    ReceiptDraft:
+      type: object
+      required: [type, amount, tax, occurredOn, description, merchantTaxId, documentType, documentId, atcud]
+      description: |
+        What the transaction dialog starts from. The user picks the account, may change the rest, and
+        saves it with `POST /v1/invoices`.
+      properties:
+        type:
+          $ref: '#/components/schemas/TransactionType'
+          description: '`EXPENSE` for an invoice, `INCOME` for a credit note; never `TRANSFER`.'
+        amount:
+          $ref: '#/components/schemas/Money'
+          description: The receipt's total, tax included, above zero, in EUR.
+        tax:
+          $ref: '#/components/schemas/Money'
+          description: The receipt's total tax, zero or more, in EUR.
+        occurredOn:
+          type: string
+          format: date
+          description: The receipt's date.
+        description:
+          type: string
+          description: |
+            The name the user gave this merchant when they last saved one of its receipts, or the
+            merchant's tax ID when they never did.
+        categoryId:
+          type: string
+          format: uuid
+          description: |
+            For an invoice, the category the user last saved one of this merchant's invoices in; for a
+            credit note, their Refunds category. Absent when there is none, or it is archived now.
+        merchantTaxId:
+          $ref: '#/components/schemas/MerchantTaxId'
+        documentType:
+          $ref: '#/components/schemas/ReceiptDocumentType'
+        documentId:
+          type: string
+          description: The document's id within its merchant, such as `FT A/123`.
+          example: FS 1/42
+        atcud:
+          type: string
+          description: The document's unique code (ATCUD), as the QR code gives it.
+        recorded:
+          $ref: '#/components/schemas/ReceiptRecording'
+    ReceiptRecording:
+      type: object
+      required: [receiptId, transactionId]
+      description: |
+        Only when the receipt is already recorded: saving it again answers
+        `409 receipt_already_recorded` until this transaction is reversed.
+      properties:
+        receiptId:
+          type: string
+          format: uuid
+        transactionId:
+          type: string
+          format: uuid
+          description: The version in effect of the transaction recorded from it, after any edits.
+    NewReceipt:
+      type: object
+      required: [qrCode, accountId, categoryId, description]
+      description: |
+        The QR code's text again, and what the user chose in the dialog. As in the draft, an invoice
+        is recorded as an expense and a credit note as an income.
+      properties:
+        qrCode:
+          $ref: '#/components/schemas/ReceiptQrCode'
+        accountId:
+          type: string
+          format: uuid
+          description: The account an invoice was paid from, or a credit note's money went back to.
+        categoryId:
+          type: string
+          format: uuid
+          description: An expense category for an invoice, an income category for a credit note.
+        description:
+          $ref: '#/components/schemas/TransactionDescription'
+          description: The transaction's description, also remembered as the merchant's name.
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+          description: The transaction's amount, when it is not the receipt's total. The receipt keeps its total.
+        occurredOn:
+          type: string
+          format: date
+          description: The transaction's day, when it is not the receipt's date. The receipt keeps its date.
+    Receipt:
+      type: object
+      required: [id, transactionId, merchantTaxId, documentType, documentId, atcud, issuedOn, tax, total, recordedAt]
+      description: |
+        A receipt as its QR code gave it, whatever the transaction recorded from it says now: the
+        user may have changed the amount or the date when saving it, or edited the transaction since.
+      properties:
+        id:
+          type: string
+          format: uuid
+        transactionId:
+          type: string
+          format: uuid
+          description: |
+            The transaction recorded from it, as first recorded. `GET /v1/transactions/{id}` shows
+            its trail and the version in effect (`currentId`).
+        merchantTaxId:
+          $ref: '#/components/schemas/MerchantTaxId'
+        documentType:
+          $ref: '#/components/schemas/ReceiptDocumentType'
+        documentId:
+          type: string
+          example: FS 1/42
+        atcud:
+          type: string
+        issuedOn:
+          type: string
+          format: date
+          description: The receipt's date.
+        tax:
+          $ref: '#/components/schemas/Money'
+          description: The total tax, zero or more, in EUR.
+        total:
+          $ref: '#/components/schemas/Money'
+          description: The total, tax included, above zero, in EUR.
+        recordedAt:
+          type: string
+          format: date-time
     Problem:
       type: object
       description: RFC 9457 problem details, plus a stable `code` that clients can rely on.

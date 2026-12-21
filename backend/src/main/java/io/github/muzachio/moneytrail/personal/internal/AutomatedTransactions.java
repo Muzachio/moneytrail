@@ -3,6 +3,8 @@ package io.github.muzachio.moneytrail.personal.internal;
 import io.github.muzachio.moneytrail.personal.NewTransaction;
 import io.github.muzachio.moneytrail.personal.PersonalTransactions;
 import io.github.muzachio.moneytrail.personal.TransactionOrigin;
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -28,6 +30,11 @@ class AutomatedTransactions implements PersonalTransactions {
     @Override
     public UUID record(UUID userId, NewTransaction transaction, TransactionOrigin origin) {
         return transactions.record(userId, toMovement(transaction), origin).id();
+    }
+
+    @Override
+    public Map<UUID, UUID> inEffect(UUID userId, TransactionOrigin.Kind kind, Collection<UUID> sourceIds) {
+        return transactions.inEffect(userId, kind, sourceIds);
     }
 
     /** Built here, inside the transaction: a movement refuses an amount at or below zero, or no description. */

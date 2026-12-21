@@ -6,7 +6,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * What the modules that show a user's personal ledger, such as {@code reports}, may read about it.
+ * What the modules that show a user's personal ledger, such as {@code reports}, or prefill a
+ * transaction for it, such as {@code invoices}, may read about it.
  * Nothing here writes: unlike the personal endpoints, it never opens a missing ledger, so a user who
  * has none yet (a session from before #42) simply has nothing in it.
  */
@@ -29,4 +30,17 @@ public interface PersonalLedgerQueries {
      * Categories and the opening balances account are not the user's accounts and are not here.
      */
     Map<UUID, AccountUse> accountUses(UUID ledgerId);
+
+    /**
+     * The categories of a personal ledger that a new transaction may use, by id, with the type of
+     * transaction each one takes: {@link TransactionType#EXPENSE} or {@link TransactionType#INCOME}.
+     * Archived categories are left out.
+     */
+    Map<UUID, TransactionType> activeCategories(UUID ledgerId);
+
+    /**
+     * The ledger's Refunds category, one of the defaults, whatever the person calls it now and
+     * whether it is archived or not: where money that came back goes unless they choose otherwise.
+     */
+    Optional<UUID> refundsCategory(UUID ledgerId);
 }

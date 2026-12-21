@@ -1,5 +1,7 @@
 package io.github.muzachio.moneytrail.personal;
 
+import java.util.Collection;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -24,4 +26,17 @@ public interface PersonalTransactions {
      * @return the id of the new transaction, its journal entry's
      */
     UUID record(UUID userId, NewTransaction transaction, TransactionOrigin origin);
+
+    /**
+     * The transactions of the person's recorded from these sources that are still in effect, edited
+     * or not: for each, its version in effect, the one no reversal has taken back. A transaction that
+     * was reversed is left out, and so is a source that recorded none in the person's ledger. A
+     * receipt is recorded already only while its transaction is in effect (ADR-0019).
+     *
+     * <p>In the caller's transaction too, so a caller that holds a lock reads what was committed
+     * before it got the lock.
+     *
+     * @return the source each version in effect was recorded from, by the version's id
+     */
+    Map<UUID, UUID> inEffect(UUID userId, TransactionOrigin.Kind kind, Collection<UUID> sourceIds);
 }
