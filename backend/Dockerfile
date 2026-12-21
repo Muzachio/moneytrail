@@ -19,6 +19,10 @@ RUN java -Djarmode=tools -jar build/libs/moneytrail.jar extract --layers --desti
 FROM eclipse-temurin:25-jre-noble@sha256:4d4dcd22a86e89648ddee73ca484ae307df38d26c33a7475fe0b0458d2da2c0e
 # Ubuntu security fixes released after the base image was built: the CI scan fails on fixable
 # HIGH and CRITICAL vulnerabilities, and the base image is only rebuilt every few weeks.
+# The build cache would reuse this layer for as long as the base image stays the same (#154,
+# #161), so CI and the deploy pass today's date: a new value is a cache miss, and the upgrade
+# runs again once a day.
+ARG UBUNTU_UPDATES_DATE
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
