@@ -384,10 +384,13 @@ date and id, the ATCUD, the total tax and the total, each amount from its text i
 Invoices, simplified invoices and invoice-receipts (`FT`, `FS`, `FR`) become an expense, credit
 notes (`NC`) an income in Refunds; any other document or status is refused. Saving records the
 transaction with the receipt as its origin and stores the receipt in `receipts`; the QR text itself
-is never kept. Each person's merchant memory (`merchants`) remembers the name and category they
-gave a tax ID. A receipt with the same merchant tax ID and document id as one whose transaction is
-still in effect is a duplicate, checked under an advisory lock rather than a unique constraint,
-since a reversed receipt may be recorded again.
+is never kept. Each person's merchant memory (`merchants`) remembers the name they last saved a tax
+ID's receipt with, and the category of their last invoice from it: a credit note's category,
+usually Refunds, says nothing about what the shop sells, so it is not remembered. The next draft
+from that merchant starts from both, a credit note's from the Refunds category. A receipt with the
+same merchant tax ID and document id as one whose transaction is still in effect is a duplicate
+(`personal` answers that from the origins), checked under an advisory lock rather than a unique
+constraint, since a reversed receipt may be recorded again.
 
 **Recurring transactions** (`recurring`, ADR-0018). A rule repeats an expense, income or transfer
 weekly, monthly on a day (the 31st falls on a shorter month's last day) or yearly, from a start date
@@ -480,7 +483,7 @@ transaction_origins (entry_id pk fk journal_entries, kind text check in ('RECEIP
 receipts         (id uuid pk, user_id, entry_id fk journal_entries, merchant_tax_id char(9),
                   document_type, document_id, atcud, issued_on date, tax_minor bigint,
                   total_minor bigint, created_at)  -- invoices': never the QR text or the buyer's tax ID
-merchants        (user_id, tax_id char(9), name, category_id fk accounts, updated_at,
+merchants        (user_id, tax_id char(9), name, category_id fk accounts null, updated_at,
                   pk(user_id, tax_id))  -- invoices': each person's merchant memory
 
 recurring_rules  (id uuid pk, user_id, type, amount_minor bigint, account_id fk accounts,

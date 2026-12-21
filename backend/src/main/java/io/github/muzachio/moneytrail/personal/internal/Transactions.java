@@ -10,6 +10,8 @@ import io.github.muzachio.moneytrail.ledger.EntryPage;
 import io.github.muzachio.moneytrail.ledger.EntryPosition;
 import io.github.muzachio.moneytrail.ledger.EntryTotals;
 import io.github.muzachio.moneytrail.ledger.JournalEntry;
+import io.github.muzachio.moneytrail.ledger.Ledger;
+import io.github.muzachio.moneytrail.ledger.LedgerOwner;
 import io.github.muzachio.moneytrail.ledger.LedgerService;
 import io.github.muzachio.moneytrail.ledger.NewJournalEntry;
 import io.github.muzachio.moneytrail.ledger.Posting;
@@ -19,6 +21,7 @@ import io.github.muzachio.moneytrail.shared.DomainException;
 import io.github.muzachio.moneytrail.shared.Money;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Currency;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -84,6 +87,34 @@ class Transactions {
         return UserTransaction.of(entry, accounts, false)
                 .orElseThrow(() -> notATransaction(entry))
                 .withOrigin(origin);
+    }
+
+    /**
+     * The versions in effect of the transactions recorded from these sources (ADR-0018), with the
+     * source of each. Every version of a transaction keeps its origin, so the entries recorded from a
+     * source may share one history; it is read once, and its last entry is the version in effect
+     * unless it is a reversal. Only the user's ledger counts, and a user who has none has nothing in
+     * effect: unlike {@link #find}, this never opens one, so it reads in a read-only transaction.
+     */
+    Map<UUID, UUID> inEffect(UUID userId, TransactionOrigin.Kind kind, Collection<UUID> sourceIds) {
+        Optional<UUID> ledgerId = ledger.findLedger(LedgerOwner.user(userId)).map(Ledger::id);
+        if (ledgerId.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, UUID> inEffect = new HashMap<>();
+        Set<UUID> read = new HashSet<>();
+        for (TransactionOrigins.Recorded recorded : origins.from(kind, sourceIds)) {
+            if (read.contains(recorded.entryId())) {
+                continue;
+            }
+            List<JournalEntry> history = ledger.history(recorded.entryId());
+            history.forEach(entry -> read.add(entry.id()));
+            JournalEntry last = history.getLast();
+            if (!last.isReversal() && last.ledgerId().equals(ledgerId.get())) {
+                inEffect.put(last.id(), recorded.sourceId());
+            }
+        }
+        return inEffect;
     }
 
     // Not read-only: ledgerOf opens the ledger of a user who has none yet, as the other endpoints do.

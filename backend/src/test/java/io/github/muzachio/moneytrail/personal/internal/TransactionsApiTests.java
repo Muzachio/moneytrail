@@ -632,6 +632,54 @@ class TransactionsApiTests extends PostgresIntegrationTest {
                 .isEqualTo(rule.toString());
     }
 
+    /**
+     * Whether a source's transaction is still in effect (ADR-0018), which tells a receipt recorded
+     * already from one that may be recorded again: an edit keeps it in effect, as its correction; a
+     * reversal takes it out. A rule's occurrences are separate transactions, each with its own answer.
+     */
+    @Test
+    void answersWhichTransactionsOfSourcesAreStillInEffect() {
+        UUID kept = UUID.randomUUID();
+        UUID edited = UUID.randomUUID();
+        UUID reversed = UUID.randomUUID();
+        UUID rule = UUID.randomUUID();
+        UUID groceries = recordAutomated(
+                new NewTransaction.Expense(food, checking, eur(830), LocalDate.parse(DAY), "Groceries"),
+                new TransactionOrigin(TransactionOrigin.Kind.RECEIPT, kept));
+        UUID dinner = recordAutomated(
+                new NewTransaction.Expense(food, checking, eur(2570), LocalDate.parse(DAY), "Dinner"),
+                new TransactionOrigin(TransactionOrigin.Kind.RECEIPT, edited));
+        UUID corrected = idOf(
+                reverse(ana, dinner, newKey(), correction(expense(food, checking, 2750, "Dinner"))),
+                "$.transaction.id");
+        UUID cinema = recordAutomated(
+                new NewTransaction.Expense(leisure, checking, eur(1200), LocalDate.parse(DAY), "Cinema"),
+                new TransactionOrigin(TransactionOrigin.Kind.RECEIPT, reversed));
+        assertThat(reverse(ana, cinema, newKey(), null)).hasStatus(HttpStatus.OK);
+        UUID firstRent = recordAutomated(
+                new NewTransaction.Expense(leisure, checking, eur(65000), LocalDate.parse(DAY), "Rent"),
+                new TransactionOrigin(TransactionOrigin.Kind.RECURRING_RULE, rule));
+        UUID secondRent = recordAutomated(
+                new NewTransaction.Expense(leisure, checking, eur(65000), LocalDate.parse("2026-11-22"), "Rent"),
+                new TransactionOrigin(TransactionOrigin.Kind.RECURRING_RULE, rule));
+
+        assertThat(inEffect(ana, TransactionOrigin.Kind.RECEIPT, List.of(kept, edited, reversed, UUID.randomUUID())))
+                .containsOnly(Map.entry(groceries, kept), Map.entry(corrected, edited));
+        assertThat(inEffect(ana, TransactionOrigin.Kind.RECURRING_RULE, List.of(rule)))
+                .containsOnly(Map.entry(firstRent, rule), Map.entry(secondRent, rule));
+        assertThat(inEffect(ana, TransactionOrigin.Kind.IMPORT, List.of(kept, rule)))
+                .as("the same ids as another kind of source")
+                .isEmpty();
+        assertThat(inEffect(signedInUser(), TransactionOrigin.Kind.RECEIPT, List.of(kept, edited)))
+                .as("another person's sources")
+                .isEmpty();
+        assertThat(inEffect(ana, TransactionOrigin.Kind.RECEIPT, List.of())).isEmpty();
+    }
+
+    private Map<UUID, UUID> inEffect(UUID userId, TransactionOrigin.Kind kind, List<UUID> sourceIds) {
+        return Objects.requireNonNull(transactions.execute(status -> automated.inEffect(userId, kind, sourceIds)));
+    }
+
     private UUID recordAutomated(NewTransaction transaction, TransactionOrigin origin) {
         return Objects.requireNonNull(transactions.execute(status -> automated.record(ana, transaction, origin)));
     }
