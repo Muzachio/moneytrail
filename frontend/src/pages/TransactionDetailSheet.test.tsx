@@ -4,6 +4,7 @@ import { i18n } from '@/i18n/i18n'
 import { asNewTransaction } from '@/lib/transactions'
 import { euros, mockApi } from '@/test/mockApi'
 import { OCTOBER_25, october } from '@/test/october'
+import { recordedReceipt } from '@/test/receipts'
 import { renderApp } from '@/test/renderApp'
 
 type Sent = [
@@ -332,6 +333,70 @@ describe('TransactionDetailSheet', () => {
       'true',
     )
     expect(screen.getByText('6 transactions in October')).toBeInTheDocument()
+  })
+
+  it('shows the receipt a transaction came from, still after an edit', async () => {
+    const data = october()
+    const { receipt, transaction } = recordedReceipt({
+      categoryId: data.category('food').id,
+      accountId: data.checking.id,
+    })
+    const api = mockApi({
+      ...data,
+      transactions: [...data.transactions, transaction],
+      receipts: [receipt],
+    })
+    // Part paid in cash, on the day after the receipt's.
+    api.ledger.reverse(transaction.id, {
+      ...asNewTransaction(transaction),
+      amount: euros(3000),
+      occurredOn: '2026-10-25',
+    })
+    const sheet = await open('Mercearia Ribeiro')
+
+    const origin = await within(sheet).findByRole('region', {
+      name: 'From a receipt',
+    })
+    // The receipt as its code gave it, whatever the transaction says now.
+    expect(origin).toHaveTextContent('Receipt total€38.72')
+    expect(origin).toHaveTextContent('Receipt date24 October 2026')
+    expect(sheet).toHaveTextContent('−€30.00')
+  })
+
+  it('says when the receipt cannot be loaded, and loads it again', async () => {
+    const data = october()
+    const { receipt, transaction } = recordedReceipt({
+      categoryId: data.category('food').id,
+      accountId: data.checking.id,
+    })
+    const { get } = mockApi({
+      ...data,
+      transactions: [...data.transactions, transaction],
+      receipts: [receipt],
+    })
+    // The fake API's answers, typed loosely: the spy cannot see openapi-fetch's overloads.
+    const answer = get.getMockImplementation() as unknown as (
+      path: string,
+      init?: unknown,
+    ) => Promise<unknown>
+    get.mockImplementation((async (path: string, init?: unknown) =>
+      path === '/v1/invoices/{id}'
+        ? { error: undefined, response: new Response(null, { status: 503 }) }
+        : answer(path, init)) as never)
+    const sheet = await open('Mercearia Ribeiro')
+
+    const origin = await within(sheet).findByRole('region', {
+      name: 'From a receipt',
+    })
+    expect(await within(origin).findByRole('alert')).toHaveTextContent(
+      'Could not load the receipt. Something went wrong (503). Try again.',
+    )
+
+    get.mockImplementation(answer as never)
+    fireEvent.click(within(origin).getByRole('button', { name: 'Try again' }))
+    expect(
+      await within(origin).findByText('Simplified invoice FS 1A2026/4821'),
+    ).toBeVisible()
   })
 
   it('is in Portuguese too', async () => {

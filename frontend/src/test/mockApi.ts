@@ -12,6 +12,7 @@ import { api } from '@/api/client'
 import { i18n } from '@/i18n/i18n'
 import type { Problem } from '@/api/problem'
 import type { CurrentUser } from '@/api/session'
+import type { NewReceipt, Receipt } from '@/api/invoices'
 import type {
   ExportQuery,
   NewTransaction,
@@ -31,6 +32,7 @@ import {
   type TestGroup,
   type TestInvite,
 } from './fakeGroups'
+import { fakeReceipts, type TestMerchant } from './fakeReceipts'
 import { fakeTransactions, Refused } from './fakeTransactions'
 
 /** An invented user for tests. */
@@ -192,6 +194,8 @@ export function mockApi({
   formerMembers = [],
   groupCategories = [],
   exportFile = emptyExport,
+  merchants = {},
+  receipts = [],
 }: {
   user?: CurrentUser | null
   accounts?: Account[]
@@ -206,6 +210,10 @@ export function mockApi({
   groupCategories?: TestGroupCategory[]
   /** The CSV file the export answers for a query: only the column names unless a test says. */
   exportFile?: (query: ExportQuery) => string
+  /** Each shop's name and category, by tax ID, as saving its receipts remembered them. */
+  merchants?: Record<string, TestMerchant>
+  /** Receipts recorded already, each with its transaction among `transactions`. */
+  receipts?: Receipt[]
 } = {}) {
   const state = {
     accounts: accounts.map((account) => ({ ...account })),
@@ -225,6 +233,13 @@ export function mockApi({
     transactions,
     state.accounts,
     state.categories,
+    testId,
+  )
+  const receiptsFake = fakeReceipts(
+    ledger,
+    state.categories,
+    merchants,
+    receipts,
     testId,
   )
   const keys = new Map<string, { request: string; answer: Answer }>()
@@ -332,6 +347,10 @@ export function mockApi({
             type: 'text/csv;charset=UTF-8',
           }),
         )
+      case '/v1/invoices/{id}':
+        return refusing(() =>
+          ok(receiptsFake.get(init?.params?.path?.id ?? '')),
+        )
       case '/v1/groups/{id}/mirror':
         return ok(
           mirrors.get(init?.params?.path?.id ?? '') ?? { enabled: false },
@@ -379,6 +398,16 @@ export function mockApi({
       const category = testCategory(kind, { ...called, icon })
       state.categories.push(category)
       return ok(category, 201)
+    }
+    // It writes nothing, so it takes no Idempotency-Key.
+    if (path === '/v1/invoices/parse') {
+      const { qrCode } = init.body as { qrCode: string }
+      return refusing(() => ok(receiptsFake.parse(qrCode)))
+    }
+    if (path === '/v1/invoices') {
+      return idempotent(path, init, () =>
+        refusing(() => ok(receiptsFake.create(init.body as NewReceipt), 201)),
+      )
     }
     if (path === '/v1/transactions') {
       return idempotent(path, init, () =>
@@ -547,6 +576,10 @@ export function mockApi({
     groupSettlements: groupsFake.settlements,
     ledger,
     transactions: ledger.versions,
+    receipts: receiptsFake.receipts,
+    merchants: receiptsFake.merchants,
+    /** Records a receipt as another device would, without a request from the page. */
+    recordReceipt: receiptsFake.create,
   }
 }
 

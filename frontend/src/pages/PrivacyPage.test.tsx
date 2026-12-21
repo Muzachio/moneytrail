@@ -20,6 +20,7 @@ describe('PrivacyPage', () => {
     ).not.toBeInTheDocument()
     for (const title of [
       'What is stored',
+      'Receipts you scan',
       'Where',
       'Who can see it',
       'No ads, no trackers',
@@ -46,6 +47,23 @@ describe('PrivacyPage', () => {
         "In a group, its members see your name and photo, and the group's expenses and payments. They never see your email or your own accounts and transactions.",
       ),
     ).toBeInTheDocument()
+    // What is kept from a receipt, and that the person's own tax ID never leaves the device
+    // (#140, ADR-0019).
+    expect(
+      screen.getByText(
+        "From a receipt's QR code, MoneyTrail keeps the shop's tax ID, the document's type, number and unique code (ATCUD), its date, its VAT and its total, with the transaction you record. Nothing else in the code is kept, and neither is the code's text.",
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Your own tax ID (NIF) and country, when the receipt has them, are removed on your phone or computer before the code is sent. They never reach MoneyTrail.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/read on your device and never uploaded/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/remembered for you alone/)).toBeInTheDocument()
+    expect(screen.getByText('Last updated: December 2026')).toBeInTheDocument()
   })
 
   it('reads in Portuguese', async () => {
@@ -64,6 +82,17 @@ describe('PrivacyPage', () => {
       screen.getByText(
         'Num grupo, os membros veem o teu nome e a tua foto, e as despesas e os pagamentos do grupo. Nunca veem o teu email nem as tuas contas e movimentos pessoais.',
       ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Faturas que lês' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'O teu NIF e o teu país, quando a fatura os tem, são retirados no teu telemóvel ou computador antes de o código ser enviado. Nunca chegam ao MoneyTrail.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/guarda o NIF da loja, o tipo, o número/),
     ).toBeInTheDocument()
   })
 

@@ -1,7 +1,14 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Info, Landmark, Plus, ShieldCheck } from 'lucide-react'
-import { useId, useState } from 'react'
+import {
+  ArrowRight,
+  Info,
+  Landmark,
+  Plus,
+  ScanLine,
+  ShieldCheck,
+} from 'lucide-react'
+import { type ReactNode, useId, useState } from 'react'
 import {
   Controller,
   useForm,
@@ -9,7 +16,7 @@ import {
   useWatch,
 } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { z } from 'zod'
 import { accountsKey, type Account } from '@/api/accounts'
 import {
@@ -17,6 +24,13 @@ import {
   type CategoryKind,
   useCreateCategory,
 } from '@/api/categories'
+import {
+  draftRecordedSince,
+  type NewReceipt,
+  type Receipt,
+  type ScannedReceipt,
+  useCreateReceipt,
+} from '@/api/invoices'
 import { ApiError } from '@/api/problem'
 import {
   type NewTransaction,
@@ -29,6 +43,11 @@ import {
 import { FormError } from '@/components/FormError'
 import { NameDialog } from '@/components/NameDialog'
 import { LoadFailed, Loading } from '@/components/QueryState'
+import {
+  AlreadyRecorded,
+  ReceiptSummary,
+} from '@/components/receipts/ReceiptDraftParts'
+import { ScanReceiptPanel } from '@/components/receipts/ScanReceiptPanel'
 import { useLedgerNames } from '@/components/transactions/useLedgerNames'
 import { Button } from '@/components/ui/button'
 import {
@@ -68,6 +87,8 @@ import {
   moneyInputText,
   parseMoneyInput,
 } from '@/lib/money'
+import { formatTaxId } from '@/lib/receiptQr'
+import { rememberedName, savedReceiptLocation } from '@/lib/receipts'
 import {
   asNewTransaction,
   sameTransaction,
@@ -88,12 +109,17 @@ type TransactionDialogProps = {
   onSaved?: (saved: Transaction) => void
   /** The button that opened the dialog, which gets the focus back when it closes. */
   returnFocusTo?: HTMLElement | null
+  /**
+   * Where a new transaction starts instead of its empty form: scanning a receipt, or the draft of a
+   * receipt read already (the phone's scanner, "Change the details").
+   */
+  start?: 'scan' | ScannedReceipt
 }
 
 /**
- * The new-transaction dialog of the design canvas, for an expense, an income or a transfer. Opened
- * with a transaction to edit, it starts filled in and saves the edit as a reversal of the
- * transaction plus its correction, in one request.
+ * The new-transaction dialog of the design canvas, for an expense, an income or a transfer, typed
+ * or from a scanned receipt. Opened with a transaction to edit, it starts filled in and saves the
+ * edit as a reversal of the transaction plus its correction, in one request.
  */
 export function TransactionDialog({
   open,
@@ -101,8 +127,8 @@ export function TransactionDialog({
   editing,
   onSaved,
   returnFocusTo,
+  start,
 }: TransactionDialogProps) {
-  const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -110,16 +136,11 @@ export function TransactionDialog({
         className="flex max-h-[calc(100svh-2rem)] flex-col gap-0 p-0 sm:max-w-130"
         onCloseAutoFocus={(event) => returnFocus(event, returnFocusTo)}
       >
-        <DialogHeader className="px-6 pt-5 pb-1">
-          <DialogTitle className="text-lg font-semibold">
-            {editing === undefined
-              ? t('transactions.form.newTitle')
-              : t('transactions.form.editTitle')}
-          </DialogTitle>
-        </DialogHeader>
-        {/* Inside the content, so each opening starts a new form and a new Idempotency-Key. */}
-        <TransactionForm
+        {/* Inside the content, so each opening starts again: its first step, a new form and a new
+            Idempotency-Key. */}
+        <DialogSteps
           editing={editing}
+          start={start}
           onSaved={(saved) => {
             onSaved?.(saved)
             onOpenChange(false)
@@ -129,6 +150,108 @@ export function TransactionDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+/** The form typed by hand, the receipt being scanned, or the form filled in from its draft. */
+type Step =
+  | { name: 'form' }
+  | { name: 'scan' }
+  | { name: 'receipt'; receipt: ScannedReceipt }
+
+function firstStep(start: TransactionDialogProps['start']): Step {
+  if (start === undefined) {
+    return { name: 'form' }
+  }
+  return start === 'scan'
+    ? { name: 'scan' }
+    : { name: 'receipt', receipt: start }
+}
+
+function DialogSteps({
+  editing,
+  start,
+  onSaved,
+  onClose,
+}: {
+  editing: Transaction | undefined
+  start: TransactionDialogProps['start']
+  onSaved: (saved: Transaction) => void
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const [step, setStep] = useState<Step>(() => firstStep(start))
+  // One key for as long as the dialog is open, whichever form saves: whatever is retried, changed
+  // or scanned again after a failure, the API records it at most once (useMoneyMutation,
+  // `idempotencyKey`).
+  const [idempotencyKey] = useState(() => crypto.randomUUID())
+
+  const title =
+    step.name === 'scan'
+      ? t('receipts.scan')
+      : step.name === 'receipt'
+        ? step.receipt.draft.type === 'INCOME'
+          ? t('receipts.form.title.INCOME')
+          : t('receipts.form.title.EXPENSE')
+        : editing === undefined
+          ? t('transactions.form.newTitle')
+          : t('transactions.form.editTitle')
+
+  return (
+    <>
+      <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-2 px-6 pt-5 pr-14 pb-1">
+        <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
+        {step.name === 'form' && editing === undefined && (
+          <Button
+            variant="outline"
+            className="ml-auto"
+            onClick={() => setStep({ name: 'scan' })}
+          >
+            <ScanLine aria-hidden />
+            {t('receipts.scan')}
+          </Button>
+        )}
+      </DialogHeader>
+      {step.name === 'scan' ? (
+        <ScanReceiptPanel
+          onRead={(receipt) => setStep({ name: 'receipt', receipt })}
+          onByHand={() => setStep({ name: 'form' })}
+        />
+      ) : (
+        <TransactionForm
+          // Another receipt is another draft to start from.
+          key={step.name === 'receipt' ? step.receipt.qrCode : 'form'}
+          editing={editing}
+          receipt={
+            step.name === 'receipt'
+              ? {
+                  scanned: step.receipt,
+                  onChange: (receipt) => setStep({ name: 'receipt', receipt }),
+                  onScanAgain: () => setStep({ name: 'scan' }),
+                  onSaved: (saved, occurredOn) => {
+                    onClose()
+                    void navigate(savedReceiptLocation(saved, occurredOn))
+                  },
+                }
+              : undefined
+          }
+          idempotencyKey={idempotencyKey}
+          onSaved={onSaved}
+          onClose={onClose}
+        />
+      )}
+    </>
+  )
+}
+
+/** What the form needs to make a transaction from a scanned receipt. */
+type ReceiptForForm = {
+  scanned: ScannedReceipt
+  /** The same receipt read again, which says now that it is already recorded. */
+  onChange: (receipt: ScannedReceipt) => void
+  onScanAgain: () => void
+  /** Gets the stored receipt, and the day the transaction was saved on. */
+  onSaved: (saved: Receipt, occurredOn: string) => void
 }
 
 const formSchema = z.object({
@@ -243,11 +366,19 @@ const transactionSchema = formSchema.transform(
 
 type FormProps = {
   editing: Transaction | undefined
+  receipt: ReceiptForForm | undefined
+  idempotencyKey: string
   onSaved: (saved: Transaction) => void
   onClose: () => void
 }
 
-function TransactionForm({ editing, onSaved, onClose }: FormProps) {
+function TransactionForm({
+  editing,
+  receipt,
+  idempotencyKey,
+  onSaved,
+  onClose,
+}: FormProps) {
   const { t } = useTranslation()
   const names = useLedgerNames()
   const allAccounts = names.accounts.data
@@ -292,16 +423,21 @@ function TransactionForm({ editing, onSaved, onClose }: FormProps) {
   return (
     <TransactionFields
       editing={editing}
+      receipt={receipt}
       accounts={accounts}
       categories={categories}
+      idempotencyKey={idempotencyKey}
       onSaved={onSaved}
+      onClose={onClose}
     />
   )
 }
 
 function defaultValues(
   editing: Transaction | undefined,
+  receipt: ScannedReceipt | undefined,
   accounts: Account[],
+  categories: Category[],
   language: string,
 ): FormValues {
   const active = accounts.filter((account) => !account.archived)
@@ -316,6 +452,23 @@ function defaultValues(
     fromAccountId: first,
     toAccountId: active[1]?.id ?? '',
     occurredOn: today(),
+  }
+  if (receipt !== undefined) {
+    // The draft from the receipt: its total and date, and what the person told the app about the
+    // shop before. A category archived since is not offered, so it is not picked either.
+    const { draft } = receipt
+    const type = draft.type === 'INCOME' ? 'INCOME' : 'EXPENSE'
+    const category = categories.find(
+      (found) => found.id === draft.categoryId && found.kind === type,
+    )
+    return {
+      ...blank,
+      type,
+      amount: moneyInputText(draft.amount, language),
+      description: draft.description,
+      [categoryField(type)]: category?.id ?? '',
+      occurredOn: draft.occurredOn,
+    }
   }
   if (editing === undefined) {
     return blank
@@ -340,30 +493,65 @@ function defaultValues(
   return values
 }
 
+/**
+ * What `POST /v1/invoices` records from the form: the receipt's code again, the account, category
+ * and description chosen, and the amount and the day only where the person changed the receipt's
+ * (a receipt paid partly in cash, say). The receipt keeps what its code said.
+ */
+function asNewReceipt(
+  transaction: NewTransaction,
+  { qrCode, draft }: ScannedReceipt,
+): NewReceipt {
+  return {
+    qrCode,
+    accountId: transaction.accountId ?? '',
+    categoryId: transaction.categoryId ?? '',
+    description: transaction.description,
+    ...(transaction.amount.amountMinor !== draft.amount.amountMinor && {
+      amount: transaction.amount,
+    }),
+    ...(transaction.occurredOn !== draft.occurredOn && {
+      occurredOn: transaction.occurredOn,
+    }),
+  }
+}
+
+/** The ids of the elements that describe a field, those that are shown. */
+function describedBy(...ids: (string | false | undefined)[]) {
+  return ids.filter(Boolean).join(' ') || undefined
+}
+
 function TransactionFields({
   editing,
+  receipt,
   accounts,
   categories,
+  idempotencyKey,
   onSaved,
+  onClose,
 }: {
   editing: Transaction | undefined
+  receipt: ReceiptForForm | undefined
   accounts: Account[]
   categories: Category[]
+  /** One for as long as the dialog is open (DialogSteps). */
+  idempotencyKey: string
   onSaved: (saved: Transaction) => void
+  onClose: () => void
 }) {
   const { t, i18n: translator } = useTranslation()
   const language = translator.resolvedLanguage ?? 'en'
   const queryClient = useQueryClient()
-  // One key for as long as the dialog is open: whatever is retried or changed after a failure,
-  // the API records this transaction at most once (useMoneyMutation, `idempotencyKey`).
-  const [idempotencyKey] = useState(() => crypto.randomUUID())
   const create = useCreateTransaction(idempotencyKey)
   const reverse = useReverseTransaction(idempotencyKey)
+  const createReceipt = useCreateReceipt(idempotencyKey)
   const ids = {
     amount: useId(),
+    amountHint: useId(),
     amountError: useId(),
     currency: useId(),
     description: useId(),
+    descriptionHint: useId(),
     descriptionError: useId(),
     categoryError: useId(),
     account: useId(),
@@ -373,22 +561,36 @@ function TransactionFields({
     to: useId(),
     toError: useId(),
     date: useId(),
+    dateHint: useId(),
     dateError: useId(),
   }
 
   const form = useForm<FormValues, unknown, NewTransaction>({
     resolver: zodResolver(transactionSchema),
-    defaultValues: defaultValues(editing, accounts, language),
+    defaultValues: defaultValues(
+      editing,
+      receipt?.scanned,
+      accounts,
+      categories,
+      language,
+    ),
   })
   const type = useWatch({ control: form.control, name: 'type' })
   const [newCategoryButton, setNewCategoryButton] =
     useState<HTMLElement | null>(null)
   const [addingCategory, setAddingCategory] = useState(false)
   const createCategory = useCreateCategory()
+  const draft = receipt?.scanned.draft
+  const shopName = draft === undefined ? undefined : rememberedName(draft)
 
   const submit = form.handleSubmit(async (transaction) => {
     try {
-      if (editing === undefined) {
+      if (receipt !== undefined) {
+        const saved = await createReceipt.mutateAsync(
+          asNewReceipt(transaction, receipt.scanned),
+        )
+        receipt.onSaved(saved, transaction.occurredOn)
+      } else if (editing === undefined) {
         onSaved(await create.mutateAsync(transaction))
       } else if (sameTransaction(transaction, asNewTransaction(editing))) {
         onSaved(editing)
@@ -401,6 +603,16 @@ function TransactionFields({
       }
     } catch (error) {
       if (error instanceof ApiError) {
+        if (
+          receipt !== undefined &&
+          error.code === 'receipt_already_recorded'
+        ) {
+          const again = await draftRecordedSince(receipt.scanned.qrCode)
+          if (again !== undefined) {
+            receipt.onChange(again)
+            return
+          }
+        }
         if (error.code === 'category_archived') {
           form.setError(
             categoryField(transaction.type),
@@ -458,36 +670,57 @@ function TransactionFields({
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-6 pt-3 pb-5">
-          <FieldSet className="gap-0">
-            <FieldLegend className="sr-only">
-              {t('transactions.form.type')}
-            </FieldLegend>
-            <div className="grid grid-cols-3 gap-0.5 rounded-[10px] bg-muted p-[3px]">
-              {transactionTypes.map((option) => (
-                <label
-                  key={option}
-                  className="flex h-8.5 cursor-pointer items-center justify-center rounded-lg font-medium text-muted-foreground transition-colors has-checked:bg-background has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-                >
-                  <input
-                    type="radio"
-                    value={option}
-                    className="sr-only"
-                    {...form.register('type')}
-                  />
-                  {t(`transactions.types.${option}`)}
-                </label>
-              ))}
-            </div>
-          </FieldSet>
+          {receipt === undefined ? (
+            <FieldSet className="gap-0">
+              <FieldLegend className="sr-only">
+                {t('transactions.form.type')}
+              </FieldLegend>
+              <div className="grid grid-cols-3 gap-0.5 rounded-[10px] bg-muted p-[3px]">
+                {transactionTypes.map((option) => (
+                  <label
+                    key={option}
+                    className="flex h-8.5 cursor-pointer items-center justify-center rounded-lg font-medium text-muted-foreground transition-colors has-checked:bg-background has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+                  >
+                    <input
+                      type="radio"
+                      value={option}
+                      className="sr-only"
+                      {...form.register('type')}
+                    />
+                    {t(`transactions.types.${option}`)}
+                  </label>
+                ))}
+              </div>
+            </FieldSet>
+          ) : (
+            // A receipt says what it is: an invoice is an expense, a credit note an income.
+            <>
+              <ReceiptSummary
+                receipt={receipt.scanned}
+                onScanAgain={receipt.onScanAgain}
+              />
+              {receipt.scanned.draft.recorded !== undefined && (
+                <AlreadyRecorded
+                  recording={receipt.scanned.draft.recorded}
+                  onOpen={onClose}
+                />
+              )}
+            </>
+          )}
 
           <Controller
             name="amount"
             control={form.control}
             render={({ field, fieldState }) => (
               <Field data-invalid={fieldState.invalid} className="gap-1.5">
-                <FieldLabel htmlFor={ids.amount}>
-                  {t('transactions.form.amount')}
-                </FieldLabel>
+                <LabelRow
+                  hint={receipt !== undefined && t('receipts.form.fromReceipt')}
+                  hintId={ids.amountHint}
+                >
+                  <FieldLabel htmlFor={ids.amount}>
+                    {t('transactions.form.amount')}
+                  </FieldLabel>
+                </LabelRow>
                 <InputGroup
                   className={cn(
                     'h-14 rounded-xl',
@@ -504,11 +737,11 @@ function TransactionFields({
                     spellCheck={false}
                     placeholder={zero}
                     aria-invalid={fieldState.invalid}
-                    aria-describedby={
-                      fieldState.invalid
-                        ? `${ids.currency} ${ids.amountError}`
-                        : ids.currency
-                    }
+                    aria-describedby={describedBy(
+                      ids.currency,
+                      receipt !== undefined && ids.amountHint,
+                      fieldState.invalid && ids.amountError,
+                    )}
                     className="h-full text-[28px] font-semibold tracking-tight text-inherit tabular-nums md:text-[28px]"
                   />
                   {(sign !== '' || symbolFirst) && (
@@ -561,11 +794,25 @@ function TransactionFields({
                     `transactions.form.descriptionPlaceholder.${type}`,
                   )}
                   aria-invalid={fieldState.invalid}
-                  aria-describedby={
-                    fieldState.invalid ? ids.descriptionError : undefined
-                  }
+                  aria-describedby={describedBy(
+                    draft !== undefined && ids.descriptionHint,
+                    fieldState.invalid && ids.descriptionError,
+                  )}
                   className="h-10"
                 />
+                {draft !== undefined && (
+                  // Saving remembers the description as this shop's name, for its next receipt.
+                  <p
+                    id={ids.descriptionHint}
+                    className="text-[13px] text-muted-foreground"
+                  >
+                    {shopName === undefined
+                      ? t('receipts.form.descriptionNew')
+                      : t('receipts.form.descriptionRemembered', {
+                          taxId: formatTaxId(draft.merchantTaxId),
+                        })}
+                  </p>
+                )}
                 <FieldError
                   id={ids.descriptionError}
                   errors={[fieldState.error]}
@@ -583,6 +830,15 @@ function TransactionFields({
               register={form.register}
               error={form.formState.errors[categoryField(type)]?.message}
               errorId={ids.categoryError}
+              // An invoice's category is remembered for its shop; a credit note's is not
+              // (docs/architecture.md, Receipts).
+              hint={
+                draft?.type === 'EXPENSE'
+                  ? draft.categoryId === undefined
+                    ? t('receipts.form.categoryWithName')
+                    : t('receipts.form.categoryRemembered')
+                  : undefined
+              }
               onNewCategory={(button) => {
                 setNewCategoryButton(button)
                 setAddingCategory(true)
@@ -682,17 +938,23 @@ function TransactionFields({
             control={form.control}
             render={({ field, fieldState }) => (
               <Field data-invalid={fieldState.invalid} className="gap-1.5">
-                <FieldLabel htmlFor={ids.date}>
-                  {t('transactions.form.date')}
-                </FieldLabel>
+                <LabelRow
+                  hint={receipt !== undefined && t('receipts.form.fromReceipt')}
+                  hintId={ids.dateHint}
+                >
+                  <FieldLabel htmlFor={ids.date}>
+                    {t('transactions.form.date')}
+                  </FieldLabel>
+                </LabelRow>
                 <Input
                   {...field}
                   id={ids.date}
                   type="date"
                   aria-invalid={fieldState.invalid}
-                  aria-describedby={
-                    fieldState.invalid ? ids.dateError : undefined
-                  }
+                  aria-describedby={describedBy(
+                    receipt !== undefined && ids.dateHint,
+                    fieldState.invalid && ids.dateError,
+                  )}
                   className="h-10"
                 />
                 <FieldError id={ids.dateError} errors={[fieldState.error]} />
@@ -730,7 +992,10 @@ function TransactionFields({
               type="submit"
               size="lg"
               className="h-10 px-4"
-              disabled={form.formState.isSubmitting}
+              // A receipt recorded already would be refused until its transaction is reversed.
+              disabled={
+                form.formState.isSubmitting || draft?.recorded !== undefined
+              }
             >
               {editing === undefined
                 ? t(`transactions.form.submit.${type}`)
@@ -777,6 +1042,7 @@ function CategoryChips({
   register,
   error,
   errorId,
+  hint,
   onNewCategory,
 }: {
   kind: CategoryKind
@@ -786,6 +1052,8 @@ function CategoryChips({
   register: UseFormRegister<FormValues>
   error: string | undefined
   errorId: string
+  /** Where the choice came from, such as a receipt's shop: "Remembered". */
+  hint?: string
   /** Gets the chip, for the dialog to give the focus back to. */
   onNewCategory: (button: HTMLElement) => void
 }) {
@@ -796,8 +1064,16 @@ function CategoryChips({
       data-invalid={error !== undefined}
       aria-describedby={error === undefined ? undefined : errorId}
     >
-      <FieldLegend variant="label" className="mb-2">
+      <FieldLegend
+        variant="label"
+        className="mb-2 flex w-full items-baseline justify-between gap-3"
+      >
         {t('transactions.form.category')}
+        {hint !== undefined && (
+          <span className="text-[13px] font-normal text-muted-foreground">
+            {hint}
+          </span>
+        )}
       </FieldLegend>
       <div className="flex flex-wrap gap-2">
         {categories
@@ -840,6 +1116,29 @@ function CategoryChips({
         </p>
       )}
     </FieldSet>
+  )
+}
+
+/** A field's label with, at its right, where its value came from: "From the receipt". */
+function LabelRow({
+  hint,
+  hintId,
+  children,
+}: {
+  hint: string | false
+  hintId: string
+  children: ReactNode
+}) {
+  if (hint === false) {
+    return children
+  }
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      {children}
+      <span id={hintId} className="text-[13px] text-muted-foreground">
+        {hint}
+      </span>
+    </div>
   )
 }
 

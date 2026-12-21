@@ -16,6 +16,11 @@ export type AppOutletContext = {
    */
   newTransaction: (opener: HTMLElement) => void
   /**
+   * Scans a receipt into a new transaction (#140): on a phone in the camera's full screen, as the
+   * Summary's header does; elsewhere in the new-transaction dialog.
+   */
+  scanReceipt: (opener: HTMLElement) => void
+  /**
    * Gives the bottom tabs' centre button to the page, as a group's page does to add an expense to
    * it; `null` gives it back to the new transaction.
    */
@@ -24,6 +29,10 @@ export type AppOutletContext = {
 
 export function useNewTransaction() {
   return useOutletContext<AppOutletContext>().newTransaction
+}
+
+export function useScanReceipt() {
+  return useOutletContext<AppOutletContext>().scanReceipt
 }
 
 export function useSetCentreAction() {

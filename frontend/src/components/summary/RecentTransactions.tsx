@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import type { Transaction } from '@/api/transactions'
+import { ReceiptMark } from '@/components/receipts/ReceiptOrigin'
 import {
   CardEmpty,
   CardLink,
@@ -117,6 +118,7 @@ export function RecentTransactions({
                       <span className="truncate font-medium">
                         {transaction.description}
                       </span>
+                      <ReceiptMark transaction={transaction} />
                       {transaction.edited && !compact && (
                         <Badge variant="outline" className="text-foreground/70">
                           {t('transactions.edited')}

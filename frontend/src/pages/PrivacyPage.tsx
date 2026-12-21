@@ -15,6 +15,15 @@ const sections = [
     ],
   },
   {
+    title: 'privacy.receipts.title',
+    points: [
+      'privacy.receipts.kept',
+      'privacy.receipts.yourTaxId',
+      'privacy.receipts.camera',
+      'privacy.receipts.shops',
+    ],
+  },
+  {
     title: 'privacy.where.title',
     points: [
       'privacy.where.servers',

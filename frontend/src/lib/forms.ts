@@ -97,7 +97,15 @@ export function apiErrorMessage(error: unknown, t: TFunction): string {
       return t('errors.transactionFromGroup')
     case 'mirror_currency_mismatch':
       return t('errors.mirrorCurrencyMismatch')
+    case 'receipt_already_recorded':
+      return t('errors.receiptAlreadyRecorded')
+    case 'receipt_not_found':
+      return t('errors.notFound')
     default:
+      // The parser's refusals (`receipt_qr_unreadable`, …): the scan says which, a save only that.
+      if (error.code?.startsWith('receipt_qr_')) {
+        return t('errors.receiptRefused')
+      }
       return t('errors.unexpected', { status: error.status })
   }
 }

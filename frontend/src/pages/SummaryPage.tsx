@@ -1,9 +1,9 @@
-import { ChartColumn, Landmark, Plus } from 'lucide-react'
+import { ChartColumn, Landmark, Plus, ScanLine } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useMonthSummary } from '@/api/reports'
-import { useNewTransaction } from '@/components/newTransaction'
+import { useNewTransaction, useScanReceipt } from '@/components/newTransaction'
 import { LoadFailed, Loading } from '@/components/QueryState'
 import { AccountsCard } from '@/components/summary/AccountsCard'
 import {
@@ -63,12 +63,17 @@ export function SummaryPage() {
             </p>
           )}
         </div>
-        <MonthSwitcher
-          month={month}
-          latest={latest}
-          onChange={change}
-          short={!wide}
-        />
+        <div className="flex items-center gap-2">
+          {/* On a phone, scanning a receipt starts here, as in the design canvas; on a computer it
+              is in the new-transaction dialog. */}
+          {!wide && <ScanButton />}
+          <MonthSwitcher
+            month={month}
+            latest={latest}
+            onChange={change}
+            short={!wide}
+          />
+        </div>
       </div>
       <Summary month={month} wide={wide} />
     </div>
@@ -189,6 +194,22 @@ function Summary({ month, wide }: { month: Month; wide: boolean }) {
         </>
       )}
     </div>
+  )
+}
+
+function ScanButton() {
+  const { t } = useTranslation()
+  const scanReceipt = useScanReceipt()
+  return (
+    <Button
+      variant="outline"
+      size="icon-lg"
+      className="size-10 rounded-full"
+      aria-label={t('receipts.scan')}
+      onClick={(event) => scanReceipt(event.currentTarget)}
+    >
+      <ScanLine aria-hidden className="size-4.5" />
+    </Button>
   )
 }
 

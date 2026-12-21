@@ -15,6 +15,7 @@ import {
   useTransaction,
 } from '@/api/transactions'
 import { LoadFailed, Loading } from '@/components/QueryState'
+import { ReceiptOrigin } from '@/components/receipts/ReceiptOrigin'
 import { TransactionDialog } from '@/components/transactions/TransactionDialog'
 import { useLedgerNames } from '@/components/transactions/useLedgerNames'
 import { Badge } from '@/components/ui/badge'
@@ -199,6 +200,12 @@ function DetailContent({
         <ReversedNotice detail={detail} />
       )}
 
+      {transaction.origin?.kind === 'RECEIPT' && (
+        <ReceiptOrigin
+          receiptId={transaction.origin.sourceId}
+          transaction={transaction}
+        />
+      )}
       <Details transaction={transaction} names={names} longDay={longDay} />
       <Ledger detail={detail} names={names} />
       <Trail trail={trail} currentId={currentId} />
