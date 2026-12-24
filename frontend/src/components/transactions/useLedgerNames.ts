@@ -13,6 +13,12 @@ export type TransactionLabels = {
   account: string
 }
 
+/** What names a transaction, which a recurring rule has too. */
+type LabelledTransaction = Pick<
+  Transaction,
+  'type' | 'categoryId' | 'accountId' | 'fromAccountId' | 'toAccountId'
+>
+
 /**
  * The names behind the ids a transaction carries. The API sends ids only, so the accounts and the
  * categories are looked up in their own lists, archived ones included: an old transaction may use
@@ -42,8 +48,11 @@ export function useLedgerNames() {
     return found === undefined ? '—' : categoryName(found, t)
   }
 
-  /** "Food" and "Everyday checking"; for a transfer "Transfer" and "Everyday checking → Wallet". */
-  const labels = (transaction: Transaction): TransactionLabels => {
+  /**
+   * "Food" and "Everyday checking"; for a transfer "Transfer" and "Everyday checking → Wallet". Of a
+   * transaction, or of what a recurring rule records.
+   */
+  const labels = (transaction: LabelledTransaction): TransactionLabels => {
     if (transaction.type === 'TRANSFER') {
       return {
         icon: ArrowLeftRight,

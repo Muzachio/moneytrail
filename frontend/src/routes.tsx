@@ -8,6 +8,7 @@ import { GroupsPage } from '@/pages/GroupsPage'
 import { JoinPage } from '@/pages/JoinPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PrivacyPage } from '@/pages/PrivacyPage'
+import { RecurringPage } from '@/pages/RecurringPage'
 import { SummaryPage } from '@/pages/SummaryPage'
 import { TransactionDetailSheet } from '@/pages/TransactionDetailSheet'
 import { TransactionsPage } from '@/pages/TransactionsPage'
@@ -28,6 +29,8 @@ export const routes: RouteObject[] = [
         element: <TransactionsPage />,
         children: [{ path: ':id', element: <TransactionDetailSheet /> }],
       },
+      // The Transactions page's Recurring tab (#142), which a transaction's id never matches.
+      { path: 'transactions/recurring', element: <RecurringPage /> },
       { path: 'groups', element: <GroupsPage /> },
       {
         path: 'groups/:id',

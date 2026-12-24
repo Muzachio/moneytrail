@@ -13,6 +13,7 @@ import {
   Controller,
   useForm,
   type UseFormRegister,
+  type UseFormReturn,
   useWatch,
 } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
@@ -33,6 +34,15 @@ import {
 } from '@/api/invoices'
 import { ApiError } from '@/api/problem'
 import {
+  type NewRecurringRule,
+  type RecurringFrequency,
+  type RecurringRule,
+  type RecurringRuleUpdate,
+  recurringRulesKey,
+  useCreateRecurringRule,
+  useUpdateRecurringRule,
+} from '@/api/recurring'
+import {
   type NewTransaction,
   type Transaction,
   type TransactionType,
@@ -43,6 +53,7 @@ import {
 import { FormError } from '@/components/FormError'
 import { NameDialog } from '@/components/NameDialog'
 import { LoadFailed, Loading } from '@/components/QueryState'
+import { RepeatFields } from '@/components/recurring/RepeatFields'
 import {
   AlreadyRecorded,
   ReceiptSummary,
@@ -78,7 +89,7 @@ import {
   defaultIcon,
   naming,
 } from '@/lib/categories'
-import { isDay, today } from '@/lib/dates'
+import { apiToday, type Day, formatDay, isDay, today } from '@/lib/dates'
 import { returnFocus } from '@/lib/focus'
 import { apiErrorMessage, moneyInputMessage } from '@/lib/forms'
 import {
@@ -89,6 +100,7 @@ import {
 } from '@/lib/money'
 import { formatTaxId } from '@/lib/receiptQr'
 import { rememberedName, savedReceiptLocation } from '@/lib/receipts'
+import { earliestStart, frequencies, ruleLocation } from '@/lib/recurring'
 import {
   asNewTransaction,
   sameTransaction,
@@ -114,12 +126,20 @@ type TransactionDialogProps = {
    * receipt read already (the phone's scanner, "Change the details").
    */
   start?: 'scan' | ScannedReceipt
+  /**
+   * A recurring rule to edit instead of a transaction: what its next transactions record and its
+   * end. Saving it goes to the rule in the Recurring tab, as saving a new one does.
+   */
+  editingRule?: RecurringRule
+  /** How often a new transaction repeats at first, as from the Recurring tab; never by default. */
+  repeat?: RecurringFrequency
 }
 
 /**
  * The new-transaction dialog of the design canvas, for an expense, an income or a transfer, typed
- * or from a scanned receipt. Opened with a transaction to edit, it starts filled in and saves the
- * edit as a reversal of the transaction plus its correction, in one request.
+ * or from a scanned receipt, and repeated by a recurring rule if the person chooses. Opened with a
+ * transaction to edit, it starts filled in and saves the edit as a reversal of the transaction plus
+ * its correction, in one request; opened with a rule, it changes the rule.
  */
 export function TransactionDialog({
   open,
@@ -128,6 +148,8 @@ export function TransactionDialog({
   onSaved,
   returnFocusTo,
   start,
+  editingRule,
+  repeat,
 }: TransactionDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -140,6 +162,8 @@ export function TransactionDialog({
             Idempotency-Key. */}
         <DialogSteps
           editing={editing}
+          editingRule={editingRule}
+          repeat={repeat}
           start={start}
           onSaved={(saved) => {
             onSaved?.(saved)
@@ -169,11 +193,15 @@ function firstStep(start: TransactionDialogProps['start']): Step {
 
 function DialogSteps({
   editing,
+  editingRule,
+  repeat,
   start,
   onSaved,
   onClose,
 }: {
   editing: Transaction | undefined
+  editingRule: RecurringRule | undefined
+  repeat: RecurringFrequency | undefined
   start: TransactionDialogProps['start']
   onSaved: (saved: Transaction) => void
   onClose: () => void
@@ -193,24 +221,30 @@ function DialogSteps({
         ? step.receipt.draft.type === 'INCOME'
           ? t('receipts.form.title.INCOME')
           : t('receipts.form.title.EXPENSE')
-        : editing === undefined
-          ? t('transactions.form.newTitle')
-          : t('transactions.form.editTitle')
+        : editingRule !== undefined
+          ? t('recurring.form.editTitle')
+          : editing === undefined
+            ? t('transactions.form.newTitle')
+            : t('transactions.form.editTitle')
 
   return (
     <>
       <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-2 px-6 pt-5 pr-14 pb-1">
         <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
-        {step.name === 'form' && editing === undefined && (
-          <Button
-            variant="outline"
-            className="ml-auto"
-            onClick={() => setStep({ name: 'scan' })}
-          >
-            <ScanLine aria-hidden />
-            {t('receipts.scan')}
-          </Button>
-        )}
+        {/* A receipt is one purchase, never repeated: not offered for a recurring transaction. */}
+        {step.name === 'form' &&
+          editing === undefined &&
+          editingRule === undefined &&
+          repeat === undefined && (
+            <Button
+              variant="outline"
+              className="ml-auto"
+              onClick={() => setStep({ name: 'scan' })}
+            >
+              <ScanLine aria-hidden />
+              {t('receipts.scan')}
+            </Button>
+          )}
       </DialogHeader>
       {step.name === 'scan' ? (
         <ScanReceiptPanel
@@ -235,8 +269,14 @@ function DialogSteps({
                 }
               : undefined
           }
+          rule={editingRule}
+          repeat={repeat}
           idempotencyKey={idempotencyKey}
           onSaved={onSaved}
+          onRuleSaved={(rule) => {
+            onClose()
+            void navigate(ruleLocation(rule.id))
+          }}
           onClose={onClose}
         />
       )}
@@ -265,10 +305,23 @@ const formSchema = z.object({
   fromAccountId: z.string(),
   toAccountId: z.string(),
   occurredOn: z.string(),
+  // A new transaction's Repeat section; a rule being edited keeps its frequency and only ends.
+  repeat: z.enum(['NEVER', ...frequencies]),
+  ends: z.enum(['never', 'date']),
+  endsOn: z.string(),
 })
 
-type FormValues = z.input<typeof formSchema>
+export type FormValues = z.input<typeof formSchema>
 type FormField = keyof FormValues
+
+/** How the transaction repeats, when it does: a rule from its date on, until `endsOn` if given. */
+type Repeat = { frequency: RecurringFrequency; endsOn?: Day }
+
+/** What the form saves: a transaction, repeated by a rule when `repeat` says how. */
+type Saving = { transaction: NewTransaction; repeat?: Repeat }
+
+/** The dialog's form, for the sections drawn apart from it, such as Repeat. */
+export type TransactionFormApi = UseFormReturn<FormValues, unknown, Saving>
 
 function categoryField(type: TransactionType) {
   return type === 'INCOME' ? 'incomeCategoryId' : 'expenseCategoryId'
@@ -278,13 +331,24 @@ function categoryKind(type: TransactionType): CategoryKind {
   return type === 'INCOME' ? 'INCOME' : 'EXPENSE'
 }
 
+function dayInMessage(day: Day) {
+  return formatDay(day, i18n.resolvedLanguage ?? 'en', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
 /**
  * What the form holds, checked as a whole so that every problem shows at once, and turned into the
- * body of `POST /v1/transactions`. Messages are looked up as the form is checked, so they come out
- * in the language the person is using then.
+ * body of `POST /v1/transactions`, with how it repeats when it does. Messages are looked up as the
+ * form is checked, so they come out in the language the person is using then. The days a rule may
+ * take are the API's (`invalid_period`), counted from today on its calendar.
+ *
+ * @param rule the rule being edited, which keeps its frequency and its first day
  */
-const transactionSchema = formSchema.transform(
-  (values, context): NewTransaction => {
+const savingSchema = (rule: RecurringRule | undefined) =>
+  formSchema.transform((values, context): Saving => {
     let valid = true
     const problem = (path: FormField, message: string) => {
       valid = false
@@ -341,6 +405,41 @@ const transactionSchema = formSchema.transform(
       }
     }
 
+    const frequency =
+      rule?.frequency ?? (values.repeat === 'NEVER' ? undefined : values.repeat)
+    const startsOn = rule?.startsOn ?? values.occurredOn
+    if (frequency !== undefined) {
+      const apiDay = apiToday()
+      const earliest = earliestStart(apiDay)
+      if (rule === undefined && isDay(startsOn) && startsOn < earliest) {
+        problem(
+          'occurredOn',
+          i18n.t('recurring.form.startsTooEarly', {
+            date: dayInMessage(earliest),
+          }),
+        )
+      }
+      if (values.ends === 'date') {
+        if (!isDay(values.endsOn)) {
+          problem('endsOn', i18n.t('recurring.form.lastDateRequired'))
+        } else if (isDay(startsOn) && values.endsOn < startsOn) {
+          problem(
+            'endsOn',
+            i18n.t('recurring.form.lastDateBeforeStart', {
+              date: dayInMessage(startsOn),
+            }),
+          )
+        } else if (
+          // A change applies to the transactions still to come: the past keeps its end.
+          rule !== undefined &&
+          values.endsOn !== rule.endsOn &&
+          values.endsOn < apiDay
+        ) {
+          problem('endsOn', i18n.t('recurring.form.lastDateBeforeToday'))
+        }
+      }
+    }
+
     if (!valid || !amount.ok) {
       return z.NEVER
     }
@@ -350,33 +449,111 @@ const transactionSchema = formSchema.transform(
       occurredOn: values.occurredOn,
       description,
     }
-    return values.type === 'TRANSFER'
-      ? {
-          ...common,
-          fromAccountId: values.fromAccountId,
-          toAccountId: values.toAccountId,
-        }
-      : {
-          ...common,
-          categoryId: values[categoryField(values.type)],
-          accountId: values.accountId,
-        }
-  },
-)
+    const transaction: NewTransaction =
+      values.type === 'TRANSFER'
+        ? {
+            ...common,
+            fromAccountId: values.fromAccountId,
+            toAccountId: values.toAccountId,
+          }
+        : {
+            ...common,
+            categoryId: values[categoryField(values.type)],
+            accountId: values.accountId,
+          }
+    if (frequency === undefined) {
+      return { transaction }
+    }
+    return {
+      transaction,
+      repeat: {
+        frequency,
+        ...(values.ends === 'date' && { endsOn: values.endsOn }),
+      },
+    }
+  })
+
+/** The body of `POST /v1/recurring-rules` for `transaction`: it repeats from its date on. */
+function asNewRule(
+  { occurredOn, ...transaction }: NewTransaction,
+  { frequency, endsOn }: Repeat,
+): NewRecurringRule {
+  return {
+    ...transaction,
+    frequency,
+    startsOn: occurredOn,
+    ...(endsOn !== undefined && { endsOn }),
+  }
+}
+
+/**
+ * What `PATCH /v1/recurring-rules/{id}` changes: only what the person changed, so that an account
+ * archived since, which a paused rule may keep, is not sent back to be refused. `resume` resumes a
+ * rule the app paused, once the person chose what to change. Nothing when nothing changed.
+ */
+function ruleUpdate(
+  rule: RecurringRule,
+  transaction: NewTransaction,
+  repeat: Repeat | undefined,
+  resume: boolean,
+): RecurringRuleUpdate | undefined {
+  const update: RecurringRuleUpdate = {}
+  if (
+    transaction.amount.amountMinor !== rule.amount.amountMinor ||
+    transaction.amount.currency !== rule.amount.currency
+  ) {
+    update.amount = transaction.amount
+  }
+  if (transaction.description !== rule.description) {
+    update.description = transaction.description
+  }
+  const ids = [
+    'categoryId',
+    'accountId',
+    'fromAccountId',
+    'toAccountId',
+  ] as const
+  for (const id of ids) {
+    if (transaction[id] !== undefined && transaction[id] !== rule[id]) {
+      update[id] = transaction[id]
+    }
+  }
+  const endsOn = repeat?.endsOn
+  if (endsOn !== rule.endsOn) {
+    if (endsOn === undefined) {
+      update.noEnd = true
+    } else {
+      update.endsOn = endsOn
+    }
+  }
+  if (resume) {
+    update.paused = false
+  }
+  return Object.keys(update).length === 0 ? undefined : update
+}
 
 type FormProps = {
   editing: Transaction | undefined
   receipt: ReceiptForForm | undefined
+  /** The rule being edited instead of a transaction. */
+  rule: RecurringRule | undefined
+  /** How often a new transaction repeats at first. */
+  repeat: RecurringFrequency | undefined
   idempotencyKey: string
   onSaved: (saved: Transaction) => void
+  /** Gets the rule saved, new or changed. */
+  onRuleSaved: (saved: RecurringRule) => void
   onClose: () => void
 }
 
 function TransactionForm({
   editing,
   receipt,
+  rule,
+  repeat,
   idempotencyKey,
   onSaved,
+  onRuleSaved,
   onClose,
 }: FormProps) {
   const { t } = useTranslation()
@@ -398,16 +575,18 @@ function TransactionForm({
     )
   }
 
-  // Archived accounts and categories are not offered, except those the transaction being edited
-  // already uses: the API lets a correction keep them, but not pick another one.
+  // Archived accounts and categories are not offered, except those the transaction or the rule
+  // being edited already uses: the API lets a correction, or a paused rule, keep them, but not pick
+  // another one.
+  const using = editing ?? rule
   const kept = new Set(
-    editing === undefined
+    using === undefined
       ? []
       : [
-          editing.accountId,
-          editing.fromAccountId,
-          editing.toAccountId,
-          editing.categoryId,
+          using.accountId,
+          using.fromAccountId,
+          using.toAccountId,
+          using.categoryId,
         ],
   )
   const accounts = allAccounts.filter(
@@ -424,18 +603,30 @@ function TransactionForm({
     <TransactionFields
       editing={editing}
       receipt={receipt}
+      rule={rule}
+      repeat={repeat}
       accounts={accounts}
       categories={categories}
       idempotencyKey={idempotencyKey}
       onSaved={onSaved}
+      onRuleSaved={onRuleSaved}
       onClose={onClose}
     />
   )
 }
 
 function defaultValues(
-  editing: Transaction | undefined,
-  receipt: ScannedReceipt | undefined,
+  {
+    editing,
+    receipt,
+    rule,
+    repeat,
+  }: {
+    editing: Transaction | undefined
+    receipt: ScannedReceipt | undefined
+    rule: RecurringRule | undefined
+    repeat: RecurringFrequency | undefined
+  },
   accounts: Account[],
   categories: Category[],
   language: string,
@@ -452,6 +643,27 @@ function defaultValues(
     fromAccountId: first,
     toAccountId: active[1]?.id ?? '',
     occurredOn: today(),
+    // A receipt is one purchase: it is not repeated.
+    repeat: receipt === undefined ? (repeat ?? 'NEVER') : 'NEVER',
+    ends: 'never',
+    endsOn: '',
+  }
+  if (rule !== undefined) {
+    return withAccounts(
+      {
+        ...blank,
+        type: rule.type,
+        amount: moneyInputText(rule.amount, language),
+        description: rule.description,
+        // Not shown: a rule's first day never changes.
+        occurredOn: rule.startsOn,
+        repeat: rule.frequency,
+        ends: rule.endsOn === undefined ? 'never' : 'date',
+        endsOn: rule.endsOn ?? '',
+      },
+      rule,
+      first,
+    )
   }
   if (receipt !== undefined) {
     // The draft from the receipt: its total and date, and what the person told the app about the
@@ -473,24 +685,37 @@ function defaultValues(
   if (editing === undefined) {
     return blank
   }
-  const values: FormValues = {
-    ...blank,
-    type: editing.type,
-    amount: moneyInputText(editing.amount, language),
-    description: editing.description,
-    occurredOn: editing.occurredOn,
-  }
-  if (editing.type === 'TRANSFER') {
-    values.fromAccountId = editing.fromAccountId ?? ''
-    values.toAccountId = editing.toAccountId ?? ''
+  return withAccounts(
+    {
+      ...blank,
+      type: editing.type,
+      amount: moneyInputText(editing.amount, language),
+      description: editing.description,
+      occurredOn: editing.occurredOn,
+    },
+    editing,
+    first,
+  )
+}
+
+/** `values` with the category and the accounts of `source`, the transaction or rule being edited. */
+function withAccounts(
+  values: FormValues,
+  source: Transaction | RecurringRule,
+  first: string,
+): FormValues {
+  const filled = { ...values }
+  if (source.type === 'TRANSFER') {
+    filled.fromAccountId = source.fromAccountId ?? ''
+    filled.toAccountId = source.toAccountId ?? ''
     // Should the edit turn it into an expense, it was paid from where the money left.
-    values.accountId = editing.fromAccountId ?? first
+    filled.accountId = source.fromAccountId ?? first
   } else {
-    values[categoryField(editing.type)] = editing.categoryId ?? ''
-    values.accountId = editing.accountId ?? ''
-    values.fromAccountId = editing.accountId ?? first
+    filled[categoryField(source.type)] = source.categoryId ?? ''
+    filled.accountId = source.accountId ?? ''
+    filled.fromAccountId = source.accountId ?? first
   }
-  return values
+  return filled
 }
 
 /**
@@ -524,19 +749,25 @@ function describedBy(...ids: (string | false | undefined)[]) {
 function TransactionFields({
   editing,
   receipt,
+  rule,
+  repeat,
   accounts,
   categories,
   idempotencyKey,
   onSaved,
+  onRuleSaved,
   onClose,
 }: {
   editing: Transaction | undefined
   receipt: ReceiptForForm | undefined
+  rule: RecurringRule | undefined
+  repeat: RecurringFrequency | undefined
   accounts: Account[]
   categories: Category[]
   /** One for as long as the dialog is open (DialogSteps). */
   idempotencyKey: string
   onSaved: (saved: Transaction) => void
+  onRuleSaved: (saved: RecurringRule) => void
   onClose: () => void
 }) {
   const { t, i18n: translator } = useTranslation()
@@ -545,6 +776,11 @@ function TransactionFields({
   const create = useCreateTransaction(idempotencyKey)
   const reverse = useReverseTransaction(idempotencyKey)
   const createReceipt = useCreateReceipt(idempotencyKey)
+  const createRule = useCreateRecurringRule(idempotencyKey)
+  const updateRule = useUpdateRecurringRule(idempotencyKey)
+  // A rule the app paused, when an account or a category it used was archived say, records again
+  // once the person changed what it was refused for: saving the change resumes it.
+  const resumes = rule?.status === 'PAUSED' && rule.pausedBecause !== undefined
   const ids = {
     amount: useId(),
     amountHint: useId(),
@@ -565,17 +801,18 @@ function TransactionFields({
     dateError: useId(),
   }
 
-  const form = useForm<FormValues, unknown, NewTransaction>({
-    resolver: zodResolver(transactionSchema),
+  const form = useForm<FormValues, unknown, Saving>({
+    resolver: zodResolver(savingSchema(rule)),
     defaultValues: defaultValues(
-      editing,
-      receipt?.scanned,
+      { editing, receipt: receipt?.scanned, rule, repeat },
       accounts,
       categories,
       language,
     ),
   })
   const type = useWatch({ control: form.control, name: 'type' })
+  const repeating =
+    useWatch({ control: form.control, name: 'repeat' }) !== 'NEVER'
   const [newCategoryButton, setNewCategoryButton] =
     useState<HTMLElement | null>(null)
   const [addingCategory, setAddingCategory] = useState(false)
@@ -583,9 +820,34 @@ function TransactionFields({
   const draft = receipt?.scanned.draft
   const shopName = draft === undefined ? undefined : rememberedName(draft)
 
-  const submit = form.handleSubmit(async (transaction) => {
+  /** The field of the account `transaction` takes that is archived, if one is. */
+  const archivedAccountField = (transaction: NewTransaction) => {
+    const archived = (id: string | undefined) =>
+      accounts.some((account) => account.id === id && account.archived)
+    if (transaction.type !== 'TRANSFER') {
+      return archived(transaction.accountId) ? 'accountId' : undefined
+    }
+    return archived(transaction.fromAccountId)
+      ? 'fromAccountId'
+      : archived(transaction.toAccountId)
+        ? 'toAccountId'
+        : undefined
+  }
+
+  const submit = form.handleSubmit(async ({ transaction, repeat }) => {
     try {
-      if (receipt !== undefined) {
+      if (rule !== undefined) {
+        const update = ruleUpdate(rule, transaction, repeat, resumes)
+        onRuleSaved(
+          update === undefined
+            ? rule
+            : await updateRule.mutateAsync({ id: rule.id, update }),
+        )
+      } else if (repeat !== undefined) {
+        onRuleSaved(
+          await createRule.mutateAsync(asNewRule(transaction, repeat)),
+        )
+      } else if (receipt !== undefined) {
         const saved = await createReceipt.mutateAsync(
           asNewReceipt(transaction, receipt.scanned),
         )
@@ -621,6 +883,20 @@ function TransactionFields({
           )
           return
         }
+        // An archived account is offered only to what already used it: a correction may keep it,
+        // but a rule that records again, resumed say, may not.
+        const archivedField =
+          error.code === 'account_archived'
+            ? archivedAccountField(transaction)
+            : undefined
+        if (archivedField !== undefined) {
+          form.setError(
+            archivedField,
+            { message: t('errors.accountArchived') },
+            { shouldFocus: true },
+          )
+          return
+        }
         if (
           error.code === 'idempotency_key_reused' ||
           error.code === 'transaction_already_reversed'
@@ -628,6 +904,7 @@ function TransactionFields({
           // Saved by an earlier attempt, or changed elsewhere: the lists are behind.
           void queryClient.invalidateQueries({ queryKey: transactionsKey })
           void queryClient.invalidateQueries({ queryKey: accountsKey })
+          void queryClient.invalidateQueries({ queryKey: recurringRulesKey })
         }
       }
       form.setError('root.server', { message: apiErrorMessage(error, t) })
@@ -670,7 +947,8 @@ function TransactionFields({
         className="flex min-h-0 flex-1 flex-col"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-4.5 overflow-y-auto px-6 pt-3 pb-5">
-          {receipt === undefined ? (
+          {rule !== undefined ? null : receipt === undefined ? (
+            // A rule keeps its type: it is not offered when one is edited.
             <FieldSet className="gap-0">
               <FieldLegend className="sr-only">
                 {t('transactions.form.type')}
@@ -933,40 +1211,60 @@ function TransactionFields({
             />
           )}
 
-          <Controller
-            name="occurredOn"
-            control={form.control}
-            render={({ field, fieldState }) => (
-              <Field data-invalid={fieldState.invalid} className="gap-1.5">
-                <LabelRow
-                  hint={receipt !== undefined && t('receipts.form.fromReceipt')}
-                  hintId={ids.dateHint}
-                >
-                  <FieldLabel htmlFor={ids.date}>
-                    {t('transactions.form.date')}
-                  </FieldLabel>
-                </LabelRow>
-                <Input
-                  {...field}
-                  id={ids.date}
-                  type="date"
-                  aria-invalid={fieldState.invalid}
-                  aria-describedby={describedBy(
-                    receipt !== undefined && ids.dateHint,
-                    fieldState.invalid && ids.dateError,
-                  )}
-                  className="h-10"
-                />
-                <FieldError id={ids.dateError} errors={[fieldState.error]} />
-              </Field>
-            )}
-          />
+          {/* A rule's first day, which sets the others, never changes. */}
+          {rule === undefined && (
+            <Controller
+              name="occurredOn"
+              control={form.control}
+              render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid} className="gap-1.5">
+                  <LabelRow
+                    hint={
+                      receipt !== undefined && t('receipts.form.fromReceipt')
+                    }
+                    hintId={ids.dateHint}
+                  >
+                    <FieldLabel htmlFor={ids.date}>
+                      {t('transactions.form.date')}
+                    </FieldLabel>
+                  </LabelRow>
+                  <Input
+                    {...field}
+                    id={ids.date}
+                    type="date"
+                    aria-invalid={fieldState.invalid}
+                    aria-describedby={describedBy(
+                      receipt !== undefined && ids.dateHint,
+                      fieldState.invalid && ids.dateError,
+                    )}
+                    className="h-10"
+                  />
+                  <FieldError id={ids.dateError} errors={[fieldState.error]} />
+                </Field>
+              )}
+            />
+          )}
+
+          {receipt === undefined && editing === undefined && (
+            <RepeatFields
+              control={form.control}
+              register={form.register}
+              rule={rule}
+            />
+          )}
 
           {type === 'TRANSFER' && (
             <Note>{t('transactions.form.transferNote')}</Note>
           )}
           {editing !== undefined && (
             <Note>{t('transactions.form.editNote')}</Note>
+          )}
+          {rule !== undefined && (
+            <Note>
+              {resumes
+                ? `${t('recurring.form.editNote')} ${t('recurring.form.resumeNote')}`
+                : t('recurring.form.editNote')}
+            </Note>
           )}
 
           <FormError form={form} />
@@ -997,9 +1295,15 @@ function TransactionFields({
                 form.formState.isSubmitting || draft?.recorded !== undefined
               }
             >
-              {editing === undefined
-                ? t(`transactions.form.submit.${type}`)
-                : t('transactions.form.saveChanges')}
+              {rule !== undefined
+                ? resumes
+                  ? t('recurring.form.saveAndResume')
+                  : t('transactions.form.saveChanges')
+                : editing !== undefined
+                  ? t('transactions.form.saveChanges')
+                  : repeating && receipt === undefined
+                    ? t('recurring.form.submit')
+                    : t(`transactions.form.submit.${type}`)}
             </Button>
           </div>
         </div>

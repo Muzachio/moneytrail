@@ -100,7 +100,10 @@ export function apiErrorMessage(error: unknown, t: TFunction): string {
     case 'receipt_already_recorded':
       return t('errors.receiptAlreadyRecorded')
     case 'receipt_not_found':
+    case 'recurring_rule_not_found':
       return t('errors.notFound')
+    case 'invalid_period':
+      return t('errors.invalidPeriod')
     default:
       // The parser's refusals (`receipt_qr_unreadable`, …): the scan says which, a save only that.
       if (error.code?.startsWith('receipt_qr_')) {

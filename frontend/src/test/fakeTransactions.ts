@@ -172,9 +172,16 @@ export function fakeTransactions(
     }
   }
 
-  function record(body: NewTransaction): Transaction {
+  /** `origin` marks it recorded from something else, as a recurring rule records its occurrences. */
+  function record(
+    body: NewTransaction,
+    origin?: Transaction['origin'],
+  ): Transaction {
     check(body)
-    const transaction = version(body, false)
+    const transaction = {
+      ...version(body, false),
+      ...(origin !== undefined && { origin }),
+    }
     versions.push(transaction)
     trails.set(transaction.id, [
       {
@@ -385,7 +392,16 @@ export function fakeTransactions(
     }
   }
 
-  return { versions, detail, record, reverse, list, report, allocation }
+  return {
+    versions,
+    detail,
+    check,
+    record,
+    reverse,
+    list,
+    report,
+    allocation,
+  }
 }
 
 function summary(transactions: Transaction[]): MonthSummary {

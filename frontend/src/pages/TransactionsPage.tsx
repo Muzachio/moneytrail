@@ -9,6 +9,7 @@ import {
   TransactionFilterBar,
 } from '@/components/transactions/TransactionFilters'
 import { TransactionList } from '@/components/transactions/TransactionList'
+import { TransactionTabs } from '@/components/transactions/TransactionTabs'
 import { useLedgerNames } from '@/components/transactions/useLedgerNames'
 import { Button } from '@/components/ui/button'
 import { isMonth, monthOf, today } from '@/lib/dates'
@@ -107,6 +108,7 @@ export function TransactionsPage() {
           />
         </div>
       </div>
+      <TransactionTabs current="all" />
       <TransactionFilterBar
         filters={filters}
         accounts={names.accounts.data ?? []}

@@ -211,7 +211,8 @@
     "transactionFromGroup": "Isto vem de um grupo: muda-o no grupo.",
     "mirrorCurrencyMismatch": "Este grupo está noutra moeda que as tuas contas, por isso não pode ser registado nelas.",
     "receiptAlreadyRecorded": "Esta fatura já está registada. Para a registares outra vez, estorna primeiro esse movimento.",
-    "receiptRefused": "Isto não é uma fatura que o MoneyTrail possa registar."
+    "receiptRefused": "Isto não é uma fatura que o MoneyTrail possa registar.",
+    "invalidPeriod": "Estas datas não batem certo. Revê-as e tenta novamente."
   },
   "rowMenu": {
     "label": "Mais ações para {{name}}",
@@ -603,7 +604,13 @@
       "note": "Editar nunca reescreve o histórico. O MoneyTrail anula o original com um lançamento exatamente oposto e depois regista o corrigido."
     },
     "fromGroup": "Grupo",
-    "fromReceipt": "De uma fatura"
+    "fromReceipt": "De uma fatura",
+    "fromRule": "De uma regra recorrente",
+    "tabs": {
+      "label": "Movimentos",
+      "all": "Todos os movimentos",
+      "recurring": "Recorrentes"
+    }
   },
   "notFound": {
     "title": "Página não encontrada",
@@ -1160,6 +1167,122 @@
       "note": "O teu NIF nunca fica guardado, mesmo quando a fatura o tem.",
       "loading": "A carregar a fatura…",
       "loadFailed": "Não foi possível carregar a fatura."
+    }
+  },
+  "recurring": {
+    "title": "Recorrentes",
+    "description": "Renda, salário e subscrições, registados automaticamente no seu dia.",
+    "new": "Novo movimento recorrente",
+    "loading": "A carregar os teus movimentos recorrentes…",
+    "loadFailed": "Não foi possível carregar os teus movimentos recorrentes.",
+    "listTitle": "Regras",
+    "active_one": "{{count}} ativo",
+    "active_many": "{{count}} ativos",
+    "active_other": "{{count}} ativos",
+    "paused_one": "{{count}} em pausa",
+    "paused_many": "{{count}} em pausa",
+    "paused_other": "{{count}} em pausa",
+    "nothingActive": "Nada se repete agora.",
+    "next": "Próximo: {{date}}",
+    "pausedBadge": "Em pausa",
+    "notRunning": "Parado",
+    "schedule": "{{cadence}} · {{category}} · {{account}}",
+    "scheduleTransfer": "{{cadence}} · {{from}} → {{to}}",
+    "menu": "Opções de {{name}}",
+    "edit": "Editar",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "end": "Terminar",
+    "pausedByYou": "Puseste-o em pausa a {{date}}. Não regista nada até o retomares.",
+    "pausedBecause": {
+      "account_archived": "Em pausa desde {{date}}: a conta {{name}} foi arquivada, por isso este não pôde ser registado.",
+      "category_archived": "Em pausa desde {{date}}: a categoria {{name}} foi arquivada, por isso este não pôde ser registado.",
+      "other": "Em pausa desde {{date}}: não foi possível registar o seu movimento."
+    },
+    "chooseAccount": "Escolher outra conta",
+    "chooseCategory": "Escolher outra categoria",
+    "change": "Alterar",
+    "changeFailed": "Não foi possível alterá-lo.",
+    "ended": "Terminados ({{count}})",
+    "endedOn": "terminou a {{date}}",
+    "confirmEnd": {
+      "title": "Terminar “{{name}}”?",
+      "description": "Não regista nada depois de hoje. Os movimentos que registou ficam como estão: edita-os ou estorna-os em Todos os movimentos.",
+      "notStarted": "Regista só o primeiro movimento, a {{date}}. Para não registar nenhum, põe-no em pausa.",
+      "keep": "Manter",
+      "end": "Terminar"
+    },
+    "comingUp": {
+      "title": "A seguir",
+      "period": "Os próximos 30 dias",
+      "none": "Nada nos próximos 30 dias.",
+      "transfer": "{{weekday}} · transferência",
+      "note": "Cada um é registado de madrugada, no seu dia. Depois é um movimento como os outros: podes editá-lo ou estorná-lo, e a regra fica como está."
+    },
+    "empty": {
+      "title": "Ainda nada recorrente",
+      "description": "A renda, o salário e as subscrições podem ser registados automaticamente no seu dia. Escolhe Repetir quando adicionares um."
+    },
+    "cadence": {
+      "weekly": "Todas as semanas, à {{weekday}}",
+      "weeklyMasculine": "Todas as semanas, ao {{weekday}}",
+      "monthly": "Todos os meses, no dia {{day}}",
+      "monthlyLate": "Todos os meses, no dia {{day}} ou no último dia dos meses que não o têm",
+      "yearly": "Todos os anos, a {{date}}",
+      "yearlyLeap": "Todos os anos, a {{date}} ou a 28 de fevereiro nos outros anos"
+    },
+    "ordinal": {
+      "one": "{{day}}",
+      "two": "{{day}}",
+      "few": "{{day}}",
+      "other": "{{day}}"
+    },
+    "form": {
+      "repeat": "Repetir",
+      "never": "Nunca",
+      "frequencies": {
+        "WEEKLY": "Semanal",
+        "MONTHLY": "Mensal",
+        "YEARLY": "Anual"
+      },
+      "ends": "Termina",
+      "endsNever": "Nunca",
+      "endsOnDate": "Numa data",
+      "lastDate": "Última data",
+      "lastDateRequired": "Escolhe a última data.",
+      "lastDateBeforeStart": "A última data é anterior à primeira, {{date}}.",
+      "lastDateBeforeToday": "A última data pode ser hoje, no mínimo.",
+      "startsTooEarly": "Um movimento que se repete começa no máximo há um ano: a {{date}} ou depois.",
+      "nothingNow": "Ao guardar, ainda não fica nada registado.",
+      "thisOneNow": "Ao guardar, fica já registado este.",
+      "manyNow": "Ao guardar, ficam já registados {{count}} movimentos, de {{from}} a {{to}}.",
+      "first": "O primeiro: {{date}}.",
+      "next": "O próximo: {{date}}.",
+      "last": "O último: {{date}}.",
+      "nextIsLast": "O próximo, {{date}}, é o último.",
+      "onlyOne": "O único: {{date}}.",
+      "thatIsTheLast": "É também o último.",
+      "noneAfter": "Não há mais nenhum depois destes.",
+      "submit": "Adicionar e repetir",
+      "editTitle": "Editar movimento recorrente",
+      "repeats": "Repete-se",
+      "since": "{{cadence}}, desde {{date}}.",
+      "editNote": "Uma alteração aplica-se aos movimentos que ainda faltam: os já registados ficam como estão. Para repetir noutro dia, termina este e cria outro.",
+      "resumeNote": "Ao guardar, é retomado a partir de hoje: os dias em que esteve em pausa não são registados.",
+      "saveAndResume": "Guardar e retomar"
+    },
+    "origin": {
+      "title": "Registado por uma regra recorrente",
+      "rule": "Regra",
+      "repeats": "Repete-se",
+      "nextOne": "Próximo",
+      "state": "Estado",
+      "paused": "Em pausa",
+      "endedOn": "Terminou a",
+      "note": "Editar ou estornar este só muda este. A regra e os próximos movimentos ficam como estão.",
+      "open": "Abrir a regra",
+      "loading": "A carregar a regra…",
+      "loadFailed": "Não foi possível carregar a regra."
     }
   }
 }
