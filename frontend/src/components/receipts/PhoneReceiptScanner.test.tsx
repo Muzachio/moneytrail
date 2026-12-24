@@ -272,6 +272,26 @@ describe('Scanning a receipt on a phone', () => {
     expect(camera.open).toHaveBeenCalledTimes(2)
   })
 
+  it('covers the picture on an iPhone until Safari paints it at its size, reading codes meanwhile', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1',
+    )
+    const { scanner } = await openScanner()
+
+    await waitFor(() => expect(reader.read).toHaveBeenCalled())
+    expect(within(scanner).getByText('Starting the camera…')).toBeVisible()
+    expect(scanner.querySelector('video + span')).not.toHaveClass('opacity-0')
+
+    expect(
+      await within(scanner).findByText(
+        'Looking for the QR code…',
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeVisible()
+    expect(scanner.querySelector('video + span')).toHaveClass('opacity-0')
+  })
+
   it('tells a code that is not a receipt over the picture', async () => {
     reader.read.mockResolvedValue('WIFI:S:Cafe;T:WPA;P:secret;;')
     const { scanner, post } = await openScanner()

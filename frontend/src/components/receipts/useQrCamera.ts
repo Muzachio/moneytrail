@@ -6,10 +6,19 @@ import {
   openCamera,
 } from '@/lib/camera'
 import { type QrReader, qrReader } from '@/lib/qrReader'
+import { isIos } from '@/pwa/install'
 
 /** About three frames a second: quick enough to feel instant, light on a phone's battery. */
 const SCAN_INTERVAL_MS = 300
 
+/**
+ * For about the first second, Safari on an iPhone paints a camera held upright at 9/16 of its size,
+ * with bars around it, whatever `object-fit` says. No event is known to mark when that ends, so the
+ * picture is given this long to settle.
+ */
+const IOS_SETTLE_MS = 1200
+
+/** `starting` lasts until the picture is fit to be shown; frames may be read before that. */
 export type CameraState = 'starting' | 'on' | CameraProblem
 
 /**
@@ -42,6 +51,7 @@ export function useQrCamera({
   useEffect(() => {
     let stream: MediaStream | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
+    let settling: ReturnType<typeof setTimeout> | undefined
     let stopped = false
 
     const scan = async (read: QrReader, video: HTMLVideoElement) => {
@@ -70,7 +80,11 @@ export function useQrCamera({
         // Muted and inline, so that browsers play it without a tap.
         await video.play().catch(() => undefined)
         if (!stopped) {
-          setState('on')
+          if (isIos()) {
+            settling = setTimeout(() => setState('on'), IOS_SETTLE_MS)
+          } else {
+            setState('on')
+          }
           void scan(read, video)
         }
       } catch (error) {
@@ -84,6 +98,7 @@ export function useQrCamera({
     return () => {
       stopped = true
       clearTimeout(timer)
+      clearTimeout(settling)
       closeCamera(stream)
     }
   }, [])
