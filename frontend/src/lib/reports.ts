@@ -55,6 +55,28 @@ export function axisTicks(max: number, unit = 100): number[] {
   }
 }
 
+/**
+ * The largest share of the income worth writing, as a whole percentage. Up to twice the income a
+ * share says how far over it something went; past that, mostly early in a month before the salary
+ * arrives, it is only a long number (#165).
+ */
+const MAX_SHARE = 200
+
+/**
+ * The share of the income `part` took, a whole percentage, negative when the part is; undefined
+ * without income to share, or when it is too far from the income to say anything.
+ */
+export function shareOfIncome(part: Money, income: Money): number | undefined {
+  const share = percentOf(
+    { ...part, amountMinor: Math.abs(part.amountMinor) },
+    income,
+  )
+  if (share === undefined || share > MAX_SHARE) {
+    return undefined
+  }
+  return part.amountMinor < 0 ? -share : share
+}
+
 /** One part of where the income went (#125). */
 export type SplitPart = {
   key: 'spent' | 'invested' | 'saved'
@@ -64,30 +86,52 @@ export type SplitPart = {
    * invested than came in.
    */
   negative: boolean
-  /**
-   * The part's share of the month's income, a whole percentage, negative when the part is;
-   * undefined without income to share.
-   */
+  /** The part's share of the month's income, as `shareOfIncome` gives it. */
   share: number | undefined
 }
 
 export type IncomeSplit = {
   /** Spent and saved always, and invested between them when it is not zero. */
   parts: SplitPart[]
-  /** The parts the bar draws: the ones above zero, each as wide as its amount. */
-  bar: SplitPart[]
+  /** What the bar draws: the parts of the income above zero, each as wide as its amount. */
+  bar: Pick<SplitPart, 'key' | 'amount'>[]
+  /**
+   * What moved from the savings accounts to the investment ones, for the detail line under
+   * invested; negative the other way round, undefined when nothing did.
+   */
+  savingsToInvestments: Money | undefined
   /**
    * The savings accounts' part of what was saved, for the detail line under it; negative when
-   * money was taken out of them, undefined when they did not change.
+   * money was taken out of them, undefined when they did not change. What moved to or from the
+   * investments is not in it.
    */
   savingsAccounts: Money | undefined
 }
 
 /**
+ * How much of the period's changes only moved between savings and investments: the smaller of what
+ * one side gained and the other lost, positive into investments. It comes from the totals rather
+ * than from the transfers, so money that went through the checking account on the way counts too.
+ */
+function movedToInvestments(invested: number, savingsAccounts: number) {
+  if (invested > 0 && savingsAccounts < 0) {
+    return Math.min(invested, -savingsAccounts)
+  }
+  if (invested < 0 && savingsAccounts > 0) {
+    return Math.max(invested, -savingsAccounts)
+  }
+  return 0
+}
+
+/**
  * The summary's split of the month's income from the API's allocation, whose three parts add up
- * to the income. Shares are of the income, the same base as the spending card's, so the two never
- * disagree; a negative part has a negative share, and the shares still add up to 100% (or close
- * to it, each being rounded).
+ * to the income.
+ *
+ * Money that only moved between savings and investments was neither earned nor saved this month,
+ * so it is taken out of saved (#165). Invested keeps its whole amount, and `savingsToInvestments`
+ * says how much of it did not come from the income: spent, invested and saved add up to the income
+ * plus that. An invested amount like that has no share of the income, and the bar draws only the
+ * rest of it.
  */
 export function incomeSplit({
   income,
@@ -102,31 +146,43 @@ export function incomeSplit({
   saved: Money
   savingsAccounts: Money
 }): IncomeSplit {
-  const all: [SplitPart['key'], Money][] = [
-    ['spent', spending],
-    ['invested', invested],
-    ['saved', saved],
-  ]
-  const parts = all
-    .filter(([key, amount]) => key !== 'invested' || amount.amountMinor !== 0)
-    .map(([key, amount]): SplitPart => {
-      const negative = amount.amountMinor < 0
-      const share = percentOf(
-        { ...amount, amountMinor: Math.abs(amount.amountMinor) },
-        income,
-      )
-      return {
-        key,
-        amount,
-        negative,
-        share: share === undefined || !negative ? share : -share,
-      }
-    })
+  const moved = movedToInvestments(
+    invested.amountMinor,
+    savingsAccounts.amountMinor,
+  )
+  const plus = (money: Money, minor: number): Money => ({
+    ...money,
+    amountMinor: money.amountMinor + minor,
+  })
+  const part = (key: SplitPart['key'], amount: Money): SplitPart => ({
+    key,
+    amount,
+    negative: amount.amountMinor < 0,
+    share: shareOfIncome(amount, income),
+  })
+
+  const spentPart = part('spent', spending)
+  const investedPart = part('invested', invested)
+  const savedPart = part('saved', plus(saved, moved))
+  const savingsLeft = plus(savingsAccounts, moved)
   return {
-    parts,
-    bar: parts.filter((part) => part.amount.amountMinor > 0),
-    savingsAccounts:
-      savingsAccounts.amountMinor === 0 ? undefined : savingsAccounts,
+    parts: [
+      spentPart,
+      ...(invested.amountMinor === 0
+        ? []
+        : [moved === 0 ? investedPart : { ...investedPart, share: undefined }]),
+      savedPart,
+    ],
+    bar: [
+      spentPart,
+      { key: 'invested' as const, amount: plus(invested, -moved) },
+      savedPart,
+    ]
+      .filter(({ amount }) => amount.amountMinor > 0)
+      .map(({ key, amount }) => ({ key, amount })),
+    savingsToInvestments:
+      moved === 0 ? undefined : { ...invested, amountMinor: moved },
+    savingsAccounts: savingsLeft.amountMinor === 0 ? undefined : savingsLeft,
   }
 }
 

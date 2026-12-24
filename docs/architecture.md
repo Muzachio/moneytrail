@@ -361,6 +361,13 @@ user's accounts and categories and balances to zero, the accounts' changes add u
 spending, so saved is also what the checking, cash and savings accounts gained less what credit
 cards' debt grew: saved plus invested is what was kept of the income.
 
+The summary does not show that saved as it is (#165). Money that only moved between savings and
+investments in the period, the smaller of what one side gained and the other lost, would read as
+negative saving, so the frontend (`incomeSplit`) takes it out of saved and says under invested how
+much came from savings, or went to them. It comes from the totals, not from the transfers: money
+that went through the checking account counts too, and a month that took from savings for an expense
+while investing as much of the salary reads the same way.
+
 A group's spending (`GET /v1/groups/{id}/spending`, #133) is a report in `reports` too, the read
 side for every sum ([ADR-0017](adr/0017-group-spending-report.md)). It adds up the splits of the
 group's expenses (`expense_splits`) by category (`expense_categories`) and by calendar month, in

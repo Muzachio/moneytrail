@@ -113,6 +113,8 @@
       "spent": "Spent",
       "invested": "Invested",
       "investedTaken": "Taken from investments",
+      "fromSavings": "{{amount}} came from savings",
+      "toSavings": "{{amount}} went to savings",
       "saved": "Saved",
       "inSavings": "of which in savings {{amount}}",
       "intoSavings": "{{amount}} into savings",
@@ -121,6 +123,7 @@
     "spent": {
       "title": "Spent in {{month}}",
       "ofIncome": "{{percent}} of {{income}} income",
+      "income": "{{income}} income",
       "noIncome": "No income in {{month}}",
       "over": "{{amount}} over income"
     },

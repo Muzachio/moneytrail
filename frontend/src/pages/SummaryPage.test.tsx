@@ -210,6 +210,67 @@ describe('SummaryPage', () => {
       expect(split.querySelectorAll('[aria-hidden] > div').length).toBe(2)
     })
 
+    it('says how much of what was invested came from savings, and leaves it out of saved and the bar', async () => {
+      const seed = data()
+      const index = testAccount({ name: 'Index funds', type: 'INVESTMENT' })
+      seed.accounts.push(index)
+      seed.transactions.push(
+        testTransaction({
+          type: 'TRANSFER',
+          description: 'Savings into the fund',
+          occurredOn: '2026-10-24',
+          fromAccountId: seed.emergency.id,
+          toAccountId: index.id,
+          amount: euros(320000),
+        }),
+      )
+      render('/', seed)
+
+      const split = await screen.findByRole('region', {
+        name: 'Where the income went',
+      })
+      // The emergency fund got €200.00 the same month, so it lost €3,000.00 of the €3,200.00.
+      expect(items(split)).toEqual([
+        'Spent€149.428%',
+        'Invested€3,200.00€3,000.00 came from savings',
+        'Saved€1,525.5781%',
+      ])
+      const segments = [
+        ...split.querySelectorAll<HTMLElement>('[aria-hidden] > div'),
+      ]
+      expect(segments.map((segment) => segment.style.flexGrow)).toEqual([
+        '14942',
+        '20000',
+        '152557',
+      ])
+    })
+
+    it('says how much of what was taken out of investments went to savings', async () => {
+      const seed = data()
+      const index = testAccount({ name: 'Index funds', type: 'INVESTMENT' })
+      seed.accounts.push(index)
+      seed.transactions.push(
+        testTransaction({
+          type: 'TRANSFER',
+          description: 'Fund into savings',
+          occurredOn: '2026-10-24',
+          fromAccountId: index.id,
+          toAccountId: seed.emergency.id,
+          amount: euros(60000),
+        }),
+      )
+      render('/', seed)
+
+      const split = await screen.findByRole('region', {
+        name: 'Where the income went',
+      })
+      expect(items(split)).toEqual([
+        'Spent€149.428%',
+        'Taken from investments−€600.00€600.00 went to savings',
+        'Saved€1,725.5792%of which in savings €200.00',
+      ])
+    })
+
     it("lists the month's spending by category, largest first, with each share", async () => {
       render()
 
@@ -560,6 +621,67 @@ describe('SummaryPage', () => {
       expect(within(spent).getByText('−€274.43')).toHaveClass('text-taken-text')
       // The bar draws spending only: nothing else is above zero.
       expect(spent.querySelectorAll('[aria-hidden] > div').length).toBe(1)
+    })
+
+    describe('before the salary arrives, with savings moved into investments', () => {
+      function littleIncome() {
+        const seed = data()
+        const index = testAccount({ name: 'Index funds', type: 'INVESTMENT' })
+        seed.accounts.push(index)
+        return {
+          ...seed,
+          transactions: [
+            ...seed.transactions.filter(({ type }) => type === 'EXPENSE'),
+            testTransaction({
+              type: 'INCOME',
+              description: 'Sold a lamp',
+              occurredOn: '2026-10-20',
+              categoryId: seed.category('salary').id,
+              accountId: seed.checking.id,
+              amount: euros(4000),
+            }),
+            testTransaction({
+              type: 'TRANSFER',
+              description: 'Savings into the fund',
+              occurredOn: '2026-10-24',
+              fromAccountId: seed.emergency.id,
+              toAccountId: index.id,
+              amount: euros(300000),
+            }),
+          ],
+        }
+      }
+
+      it('gives the amounts without shares far above the income', async () => {
+        render('/', littleIncome())
+
+        const spent = await screen.findByRole('region', {
+          name: 'Spent in October',
+        })
+        expect(spent).toHaveTextContent(
+          '€149.42€40.00 income€109.42 over income',
+        )
+        // Saved is what the line above says, not the investment too.
+        expect(items(spent)).toEqual([
+          'Invested€3,000.00€3,000.00 came from savings',
+          'Saved−€109.42',
+        ])
+        expect(spent).not.toHaveTextContent('%')
+        expect(spent.querySelectorAll('[aria-hidden] > div').length).toBe(1)
+      })
+
+      it('says the same in Portuguese', async () => {
+        await act(() => i18n.changeLanguage('pt-PT'))
+        render('/', littleIncome())
+
+        const spent = await screen.findByRole('region', {
+          name: 'Gasto em outubro',
+        })
+        expect(spent).toHaveTextContent('Receitas de 40,00 €')
+        expect(items(spent)[0]).toBe(
+          `Investido3000,00${NBSP}€3000,00${NBSP}€ vieram da poupança`,
+        )
+      })
     })
   })
 

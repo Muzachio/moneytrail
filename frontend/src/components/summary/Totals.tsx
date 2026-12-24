@@ -8,6 +8,7 @@ import {
   incomeSplit,
   incomeLessSpending as netOf,
   type Period,
+  shareOfIncome,
   type SplitPart,
 } from '@/lib/reports'
 import { cn } from '@/lib/utils'
@@ -46,7 +47,13 @@ const partColours: Record<SplitPart['key'], string> = {
  * the amounts are the flex growth, whole numbers, so no rounding decides a segment's width. Only
  * drawn: the rows below say the same in words.
  */
-function SplitBar({ parts, height }: { parts: SplitPart[]; height: string }) {
+function SplitBar({
+  parts,
+  height,
+}: {
+  parts: IncomeSplit['bar']
+  height: string
+}) {
   if (parts.length === 0) {
     return null
   }
@@ -68,76 +75,93 @@ function SplitBar({ parts, height }: { parts: SplitPart[]; height: string }) {
 
 /**
  * One row per part of the income: its colour, name, amount and share. A negative part is written
- * in the warning amber, and money taken out of the investments says so. Under saved, a smaller
- * line gives the savings accounts' part of it.
+ * in the warning amber, and money taken out of the investments says so. A smaller line gives, under
+ * invested, what came from the savings accounts or went to them, and under saved, those accounts'
+ * part of it.
  */
 function SplitRows({
   parts,
+  savingsToInvestments,
   savingsAccounts,
 }: {
   parts: SplitPart[]
+  savingsToInvestments: IncomeSplit['savingsToInvestments']
   savingsAccounts: IncomeSplit['savingsAccounts']
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
+  // A row without a share keeps the column's room when another row has one, so the amounts align.
+  const hasShares = parts.some((part) => part.share !== undefined)
+
+  function detailOf(part: SplitPart): string | undefined {
+    if (part.key === 'invested' && savingsToInvestments !== undefined) {
+      return t(
+        savingsToInvestments.amountMinor > 0
+          ? 'summary.split.fromSavings'
+          : 'summary.split.toSavings',
+        { amount: formatMoney(abs(savingsToInvestments), language) },
+      )
+    }
+    if (part.key === 'saved' && savingsAccounts !== undefined) {
+      return t(
+        savingsAccounts.amountMinor < 0
+          ? 'summary.split.takenFromSavings'
+          : part.amount.amountMinor > 0
+            ? 'summary.split.inSavings'
+            : 'summary.split.intoSavings',
+        { amount: formatMoney(abs(savingsAccounts), language) },
+      )
+    }
+    return undefined
+  }
+
   return (
     <ul className="flex flex-col gap-1.5">
-      {parts.map((part) => (
-        <li key={part.key} className="flex flex-col text-sm">
-          <span className="flex items-center gap-2">
-            <span
-              aria-hidden
-              className={cn(
-                'size-2.5 flex-none rounded-[3px]',
-                partColours[part.key],
-              )}
-            />
-            <span className="min-w-0 flex-1">
-              {t(
-                part.key === 'invested' && part.negative
-                  ? 'summary.split.investedTaken'
-                  : `summary.split.${part.key}`,
+      {parts.map((part) => {
+        const detail = detailOf(part)
+        return (
+          <li key={part.key} className="flex flex-col text-sm">
+            <span className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className={cn(
+                  'size-2.5 flex-none rounded-[3px]',
+                  partColours[part.key],
+                )}
+              />
+              <span className="min-w-0 flex-1">
+                {t(
+                  part.key === 'invested' && part.negative
+                    ? 'summary.split.investedTaken'
+                    : `summary.split.${part.key}`,
+                )}
+              </span>
+              <span
+                className={cn(
+                  'font-medium whitespace-nowrap tabular-nums',
+                  part.negative && 'text-taken-text',
+                )}
+              >
+                {formatMoney(part.amount, language)}
+              </span>
+              {hasShares && (
+                <span className="w-11 text-right whitespace-nowrap text-muted-foreground tabular-nums">
+                  {/* The same minus sign (U+2212) as the amounts, so the columns line up. */}
+                  {part.share !== undefined &&
+                    (part.share < 0
+                      ? `−${formatPercent(-part.share, language)}`
+                      : formatPercent(part.share, language))}
+                </span>
               )}
             </span>
-            <span
-              className={cn(
-                'font-medium whitespace-nowrap tabular-nums',
-                part.negative && 'text-taken-text',
-              )}
-            >
-              {formatMoney(part.amount, language)}
-            </span>
-            {part.share !== undefined && (
-              <span className="w-11 text-right whitespace-nowrap text-muted-foreground tabular-nums">
-                {/* The same minus sign (U+2212) as the amounts, so the columns line up. */}
-                {part.share < 0
-                  ? `−${formatPercent(-part.share, language)}`
-                  : formatPercent(part.share, language)}
+            {detail !== undefined && (
+              <span className="pl-4.5 text-xs text-muted-foreground">
+                {detail}
               </span>
             )}
-          </span>
-          {part.key === 'saved' && savingsAccounts !== undefined && (
-            <span className="pl-4.5 text-xs text-muted-foreground">
-              {savingsAccounts.amountMinor < 0
-                ? t('summary.split.takenFromSavings', {
-                    amount: formatMoney(
-                      {
-                        ...savingsAccounts,
-                        amountMinor: -savingsAccounts.amountMinor,
-                      },
-                      language,
-                    ),
-                  })
-                : t(
-                    part.amount.amountMinor > 0
-                      ? 'summary.split.inSavings'
-                      : 'summary.split.intoSavings',
-                    { amount: formatMoney(savingsAccounts, language) },
-                  )}
-            </span>
-          )}
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -208,6 +232,7 @@ export function StatCards({
         <SplitBar parts={split.bar} height="h-2" />
         <SplitRows
           parts={split.parts}
+          savingsToInvestments={split.savingsToInvestments}
           savingsAccounts={split.savingsAccounts}
         />
       </section>
@@ -273,7 +298,7 @@ export function SpentCard({
   const titleId = useId()
   const { income, spending } = totals
   const net = netOf(totals)
-  const spent = percentOf(spending, income)
+  const spent = shareOfIncome(spending, income)
   const monthName = formatMonthName(month, language)
   const split = incomeSplit(allocation)
   // Spent is the card's large figure; the rows say where the rest went, saved always among them.
@@ -298,12 +323,16 @@ export function SpentCard({
       </div>
       <p className="mt-1.5 flex flex-wrap justify-between gap-x-2 text-[13px] text-muted-foreground">
         <span>
-          {spent === undefined
+          {income.amountMinor <= 0
             ? t('summary.spent.noIncome', { month: monthName })
-            : t('summary.spent.ofIncome', {
-                percent: formatPercent(spent, language),
-                income: formatMoney(income, language),
-              })}
+            : spent === undefined
+              ? t('summary.spent.income', {
+                  income: formatMoney(income, language),
+                })
+              : t('summary.spent.ofIncome', {
+                  percent: formatPercent(spent, language),
+                  income: formatMoney(income, language),
+                })}
         </span>
         {net.amountMinor < 0 && (
           <span className="font-medium text-foreground">
@@ -314,7 +343,11 @@ export function SpentCard({
         )}
       </p>
       <div className="mt-2.5">
-        <SplitRows parts={rest} savingsAccounts={split.savingsAccounts} />
+        <SplitRows
+          parts={rest}
+          savingsToInvestments={split.savingsToInvestments}
+          savingsAccounts={split.savingsAccounts}
+        />
       </div>
     </section>
   )
