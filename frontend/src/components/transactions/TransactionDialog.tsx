@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
+  ChevronDown,
   Info,
   Landmark,
   Plus,
@@ -47,6 +48,7 @@ import {
   type Transaction,
   type TransactionType,
   transactionsKey,
+  useCategoryUse,
   useCreateTransaction,
   useReverseTransaction,
 } from '@/api/transactions'
@@ -87,9 +89,17 @@ import {
   categoryIcon,
   categoryName,
   defaultIcon,
+  mostUsedCategories,
   naming,
 } from '@/lib/categories'
-import { apiToday, type Day, formatDay, isDay, today } from '@/lib/dates'
+import {
+  apiToday,
+  type Day,
+  formatDay,
+  isDay,
+  monthOf,
+  today,
+} from '@/lib/dates'
 import { returnFocus } from '@/lib/focus'
 import { apiErrorMessage, moneyInputMessage } from '@/lib/forms'
 import {
@@ -151,11 +161,15 @@ export function TransactionDialog({
   editingRule,
   repeat,
 }: TransactionDialogProps) {
+  // Asked for while the dialog is still closed, for the form to have it when it opens.
+  useCategoryUse(monthOf(today()))
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="flex max-h-[calc(100svh-2rem)] flex-col gap-0 p-0 sm:max-w-130"
+        // The close button in line with the header's: the same middle, and its cross where the
+        // fields end.
+        className="flex max-h-[calc(100svh-2rem)] flex-col gap-0 p-0 *:data-[slot=dialog-close]:top-5.5 *:data-[slot=dialog-close]:right-4.5 sm:max-w-130"
         onCloseAutoFocus={(event) => returnFocus(event, returnFocusTo)}
       >
         {/* Inside the content, so each opening starts again: its first step, a new form and a new
@@ -229,7 +243,7 @@ function DialogSteps({
 
   return (
     <>
-      <DialogHeader className="flex-row flex-wrap items-center gap-x-3 gap-y-2 px-6 pt-5 pr-14 pb-1">
+      <DialogHeader className="min-h-14 flex-row items-center gap-2 px-6 pt-5 pr-14 pb-1">
         <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
         {/* A receipt is one purchase, never repeated: not offered for a recurring transaction. */}
         {step.name === 'form' &&
@@ -242,7 +256,10 @@ function DialogSteps({
               onClick={() => setStep({ name: 'scan' })}
             >
               <ScanLine aria-hidden />
-              {t('receipts.scan')}
+              {/* Narrow phones have room for the icon only, next to the longest title. */}
+              <span className="max-[389px]:sr-only">
+                {t('receipts.scanShort')}
+              </span>
             </Button>
           )}
       </DialogHeader>
@@ -813,6 +830,14 @@ function TransactionFields({
   const type = useWatch({ control: form.control, name: 'type' })
   const repeating =
     useWatch({ control: form.control, name: 'repeat' }) !== 'NEVER'
+  const categoryId = useWatch({
+    control: form.control,
+    name: categoryField(type),
+  })
+  // What the form opened with, if anything: counts that arrive later would move the chips from under
+  // a finger.
+  const categoryUse = useCategoryUse(monthOf(today()))
+  const [use] = useState(categoryUse.data ?? {})
   const [newCategoryButton, setNewCategoryButton] =
     useState<HTMLElement | null>(null)
   const [addingCategory, setAddingCategory] = useState(false)
@@ -1102,8 +1127,9 @@ function TransactionFields({
           {type !== 'TRANSFER' && (
             <CategoryChips
               key={kind}
-              kind={kind}
               categories={kindCategories}
+              use={use}
+              chosen={categoryId}
               name={categoryField(type)}
               register={form.register}
               error={form.formState.errors[categoryField(type)]?.message}
@@ -1338,10 +1364,15 @@ function TransactionFields({
   )
 }
 
-/** The categories of one kind as chips, as in the design canvas, and "New category" after them. */
+/**
+ * The categories of one kind as chips, as in the design canvas: the most used ones, the rest behind
+ * "Show all", and "New category" after them. The chosen one always shows, wherever it comes from: a
+ * receipt's shop, the transaction being edited or "New category".
+ */
 function CategoryChips({
-  kind,
   categories,
+  use,
+  chosen,
   name,
   register,
   error,
@@ -1349,8 +1380,11 @@ function CategoryChips({
   hint,
   onNewCategory,
 }: {
-  kind: CategoryKind
   categories: Category[]
+  /** How many recent transactions each category has, by id. */
+  use: Record<string, number>
+  /** The field's value: the id of the category picked, or empty. */
+  chosen: string
   name: 'expenseCategoryId' | 'incomeCategoryId'
   /** Called here, after the amount and the description: a failed check focuses the first field. */
   register: UseFormRegister<FormValues>
@@ -1362,6 +1396,16 @@ function CategoryChips({
   onNewCategory: (button: HTMLElement) => void
 }) {
   const { t } = useTranslation()
+  const listId = useId()
+  const [allShown, setAllShown] = useState(false)
+  const mostUsed = mostUsedCategories(categories, use)
+  const shown = allShown
+    ? categories
+    : categories.filter(
+        (category) => mostUsed.includes(category) || category.id === chosen,
+      )
+  const action =
+    'inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed border-foreground/20 bg-background px-3 font-medium text-foreground/70 transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50'
   return (
     <FieldSet
       className="gap-0"
@@ -1379,36 +1423,54 @@ function CategoryChips({
           </span>
         )}
       </FieldLegend>
-      <div className="flex flex-wrap gap-2">
-        {categories
-          .filter((category) => category.kind === kind)
-          .map((category) => {
-            const Icon = categoryIcon(category)
-            return (
-              <label
-                key={category.id}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border bg-background px-3 font-medium transition-colors hover:bg-muted/60 has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-              >
-                <input
-                  type="radio"
-                  value={category.id}
-                  className="sr-only"
-                  aria-invalid={error !== undefined}
-                  {...register(name)}
-                />
-                <Icon aria-hidden className="size-3.75" />
-                {category.archived
-                  ? t('transactions.form.archivedOption', {
-                      name: categoryName(category, t),
-                    })
-                  : categoryName(category, t)}
-              </label>
-            )
-          })}
+      <div id={listId} className="flex flex-wrap gap-2">
+        {shown.map((category) => {
+          const Icon = categoryIcon(category)
+          return (
+            <label
+              key={category.id}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border bg-background px-3 font-medium transition-colors hover:bg-muted/60 has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+            >
+              <input
+                type="radio"
+                value={category.id}
+                className="sr-only"
+                aria-invalid={error !== undefined}
+                {...register(name)}
+              />
+              <Icon aria-hidden className="size-3.75" />
+              {category.archived
+                ? t('transactions.form.archivedOption', {
+                    name: categoryName(category, t),
+                  })
+                : categoryName(category, t)}
+            </label>
+          )
+        })}
+        {mostUsed.length < categories.length && (
+          <button
+            type="button"
+            aria-expanded={allShown}
+            aria-controls={listId}
+            onClick={() => setAllShown(!allShown)}
+            className={action}
+          >
+            <ChevronDown
+              aria-hidden
+              className={cn(
+                'size-3.75 transition-transform',
+                allShown && 'rotate-180',
+              )}
+            />
+            {allShown
+              ? t('transactions.form.showFewer')
+              : t('transactions.form.showAll')}
+          </button>
+        )}
         <button
           type="button"
           onClick={(event) => onNewCategory(event.currentTarget)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-full border border-dashed border-foreground/20 bg-background px-3 font-medium text-foreground/70 transition-colors outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50"
+          className={action}
         >
           <Plus aria-hidden className="size-3.75" />
           {t('transactions.form.newCategory')}

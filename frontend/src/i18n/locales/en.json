@@ -528,6 +528,8 @@
       "pickCategory": "Pick a category.",
       "category": "Category",
       "newCategory": "New category",
+      "showAll": "Show all",
+      "showFewer": "Show fewer",
       "paidFrom": "Paid from",
       "receivedIn": "Received in",
       "from": "From",
@@ -1052,6 +1054,7 @@
   },
   "receipts": {
     "scan": "Scan a receipt",
+    "scanShort": "Scan receipt",
     "modes": {
       "label": "How to read the code",
       "camera": "Camera",

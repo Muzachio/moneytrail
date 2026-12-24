@@ -531,6 +531,8 @@
       "pickCategory": "Escolhe uma categoria.",
       "category": "Categoria",
       "newCategory": "Nova categoria",
+      "showAll": "Ver todas",
+      "showFewer": "Ver menos",
       "paidFrom": "Pago com",
       "receivedIn": "Recebido em",
       "from": "De",
@@ -1063,6 +1065,7 @@
   },
   "receipts": {
     "scan": "Ler uma fatura",
+    "scanShort": "Ler fatura",
     "modes": {
       "label": "Como ler o código",
       "camera": "Câmara",

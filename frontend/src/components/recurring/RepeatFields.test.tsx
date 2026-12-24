@@ -52,6 +52,7 @@ describe('Repeat, in the transaction dialog', () => {
   function fillGym(dialog: HTMLElement) {
     fill(dialog, 'Amount', '39,90')
     fill(dialog, 'Description', 'Gym')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show all' }))
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Health' }))
     fill(dialog, 'Date', '2026-09-20')
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Monthly' }))

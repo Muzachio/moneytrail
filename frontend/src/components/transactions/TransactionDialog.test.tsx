@@ -1,7 +1,12 @@
 import { act, fireEvent, screen, within, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n/i18n'
-import { mockApi, testAccount } from '@/test/mockApi'
+import {
+  mockApi,
+  testAccount,
+  testCategory,
+  testTransaction,
+} from '@/test/mockApi'
 import { OCTOBER_25, october } from '@/test/october'
 import { renderApp } from '@/test/renderApp'
 
@@ -305,6 +310,133 @@ describe('TransactionDialog', () => {
       kind: 'EXPENSE',
       key: 'pets',
     })
+  })
+
+  /** The names of the category chips that show, in order. */
+  function categoriesShown(dialog: HTMLElement) {
+    const group = within(dialog).getByRole('group', { name: 'Category' })
+    return within(group)
+      .getAllByRole('radio')
+      .map((radio) => radio.closest('label')!.textContent)
+  }
+
+  /** October with "Pets" and "Gym" after the default categories, used last month. */
+  function withMoreCategories() {
+    const data = october()
+    const pets = testCategory('EXPENSE', { name: 'Pets' })
+    const gym = testCategory('EXPENSE', { name: 'Gym' })
+    data.categories.push(pets, gym)
+    const used = (categoryId: string) =>
+      testTransaction({
+        description: 'Last month',
+        occurredOn: '2026-09-12',
+        categoryId,
+        accountId: data.checking.id,
+      })
+    data.transactions.push(used(gym.id), used(gym.id), used(pets.id))
+    return { ...data, pets, gym }
+  }
+
+  it('shows the most used categories first and the rest behind "Show all"', async () => {
+    const { dialog } = await openNewTransaction(withMoreCategories())
+
+    // Food, Transport, Leisure, Pets and Gym are used, this month or last; Housing fills the rest.
+    const mostUsed = ['Housing', 'Food', 'Transport', 'Leisure', 'Pets', 'Gym']
+    expect(categoriesShown(dialog)).toEqual(mostUsed)
+
+    const showAll = within(dialog).getByRole('button', { name: 'Show all' })
+    expect(showAll).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(showAll)
+    expect(categoriesShown(dialog)).toEqual([
+      'Housing',
+      'Food',
+      'Transport',
+      'Bills',
+      'Shopping',
+      'Leisure',
+      'Health',
+      'Other',
+      'Pets',
+      'Gym',
+    ])
+
+    // One picked from the rest stays, still picked, with the list closed again.
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Health' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show fewer' }))
+    expect(categoriesShown(dialog)).toEqual([
+      'Housing',
+      'Food',
+      'Transport',
+      'Leisure',
+      'Health',
+      'Pets',
+      'Gym',
+    ])
+    expect(within(dialog).getByRole('radio', { name: 'Health' })).toBeChecked()
+  })
+
+  it('shows the category of the transaction being edited, however little used', async () => {
+    const data = withMoreCategories()
+    const checkup = testTransaction({
+      description: 'Check-up',
+      occurredOn: '2026-07-03',
+      categoryId: data.category('health').id,
+      accountId: data.checking.id,
+    })
+    data.transactions.push(checkup)
+    mockApi(data)
+    renderApp(`/transactions/${checkup.id}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Edit transaction',
+    })
+    expect(
+      await within(dialog).findByRole('radio', { name: 'Health' }),
+    ).toBeChecked()
+    expect(categoriesShown(dialog)).not.toContain('Bills')
+  })
+
+  it('has no "Show all" for a few categories', async () => {
+    const { dialog } = await openNewTransaction()
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Income' }))
+
+    expect(categoriesShown(dialog)).toHaveLength(4)
+    expect(
+      within(dialog).queryByRole('button', { name: 'Show all' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('offers the first categories when the most used ones cannot be read', async () => {
+    const data = withMoreCategories()
+    const { get } = mockApi(data)
+    const answer = get.getMockImplementation()!
+    get.mockImplementation((async (...args: Parameters<typeof answer>) => {
+      const query = (args[1] as { params?: { query?: { limit?: number } } })
+        ?.params?.query
+      // The page that is counted, not the list's.
+      if (args[0] === '/v1/transactions' && query?.limit === 100) {
+        throw networkError
+      }
+      return answer(...args)
+    }) as never)
+    renderApp('/transactions')
+    await screen.findByText('9 transactions in October')
+    fireEvent.click(screen.getByRole('button', { name: 'New transaction' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'New transaction',
+    })
+    await within(dialog).findByRole('radio', { name: 'Food' })
+
+    expect(categoriesShown(dialog)).toEqual([
+      'Housing',
+      'Food',
+      'Transport',
+      'Bills',
+      'Shopping',
+      'Leisure',
+    ])
   })
 
   it('does not offer archived accounts and categories', async () => {

@@ -336,7 +336,7 @@ describe('RecurringPage', () => {
     expect(within(dialog).getByRole('radio', { name: 'Monthly' })).toBeChecked()
     // A receipt is never repeated.
     expect(
-      within(dialog).queryByRole('button', { name: 'Scan a receipt' }),
+      within(dialog).queryByRole('button', { name: 'Scan receipt' }),
     ).toBeNull()
     await within(dialog).findByRole('radio', { name: 'Housing' })
     fireEvent.change(within(dialog).getByLabelText('Amount'), {
