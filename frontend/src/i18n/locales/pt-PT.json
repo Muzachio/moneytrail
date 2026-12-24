@@ -114,6 +114,8 @@
       "spent": "Gasto",
       "invested": "Investido",
       "investedTaken": "Tirado dos investimentos",
+      "fromSavings": "{{amount}} vieram da poupança",
+      "toSavings": "{{amount}} foram para a poupança",
       "saved": "Poupado",
       "inSavings": "dos quais na poupança {{amount}}",
       "intoSavings": "{{amount}} para a poupança",
@@ -122,6 +124,7 @@
     "spent": {
       "title": "Gasto em {{month}}",
       "ofIncome": "{{percent}} das receitas de {{income}}",
+      "income": "Receitas de {{income}}",
       "noIncome": "Sem receitas em {{month}}",
       "over": "{{amount}} acima das receitas"
     },
