@@ -22,7 +22,9 @@ export function isTransactionType(text: unknown): text is TransactionType {
  * it in. A transfer only moves money between their own accounts, so it is kept positive and never
  * counted as either.
  */
-export function signedAmount(transaction: Transaction): Money {
+export function signedAmount(
+  transaction: Pick<Transaction, 'type' | 'amount'>,
+): Money {
   const { amountMinor, currency } = transaction.amount
   return {
     amountMinor: transaction.type === 'EXPENSE' ? -amountMinor : amountMinor,
@@ -30,9 +32,12 @@ export function signedAmount(transaction: Transaction): Money {
   }
 }
 
-/** `−€38.72` for an expense, `+€24.99` for an income, `€200.00` for a transfer. */
+/**
+ * `−€38.72` for an expense, `+€24.99` for an income, `€200.00` for a transfer: a transaction's, or
+ * what each of a recurring rule's records.
+ */
 export function formatTransactionAmount(
-  transaction: Transaction,
+  transaction: Pick<Transaction, 'type' | 'amount'>,
   language: string,
 ) {
   return formatMoney(signedAmount(transaction), language, {

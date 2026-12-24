@@ -69,8 +69,11 @@ describe('AppLayout', () => {
       expect(
         within(tabs).getByRole('link', { name: 'Transactions' }),
       ).toHaveAttribute('aria-current', 'page')
-      // Only one of each: the header keeps the name, the API's status and the account menu.
-      expect(screen.getAllByRole('navigation')).toHaveLength(1)
+      // Only one of each: the header keeps the name, the API's status and the account menu. (The
+      // page's own tabs, All transactions and Recurring, are another navigation.)
+      expect(screen.getAllByRole('navigation', { name: 'Main' })).toHaveLength(
+        1,
+      )
       expect(
         screen.getAllByRole('button', { name: 'New transaction' }),
       ).toEqual([within(tabs).getByRole('button', { name: 'New transaction' })])

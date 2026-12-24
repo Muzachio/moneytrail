@@ -85,6 +85,25 @@ export function today(now = new Date()): Day {
   return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
+const lisbonDay = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Lisbon',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
+
+/**
+ * Today on the API's calendar, Europe/Lisbon (api/openapi.yaml), whatever time zone this device is
+ * in: the day the API counts a recurring rule's occurrences up to, so the app says beforehand what
+ * saving one records.
+ */
+export function apiToday(now = new Date()): Day {
+  const parts = new Map(
+    lisbonDay.formatToParts(now).map(({ type, value }) => [type, value]),
+  )
+  return `${parts.get('year')}-${parts.get('month')}-${parts.get('day')}`
+}
+
 export function isDay(text: string): text is Day {
   const match = DAY.exec(text)
   if (match === null) {

@@ -210,7 +210,8 @@
     "transactionFromGroup": "This comes from a group: change it in the group.",
     "mirrorCurrencyMismatch": "This group is in another currency than your accounts, so it cannot be recorded in them.",
     "receiptAlreadyRecorded": "This receipt is already recorded. To record it again, reverse that transaction first.",
-    "receiptRefused": "This is not a receipt MoneyTrail can record."
+    "receiptRefused": "This is not a receipt MoneyTrail can record.",
+    "invalidPeriod": "These dates do not fit. Check them and try again."
   },
   "rowMenu": {
     "label": "More actions for {{name}}",
@@ -600,7 +601,13 @@
       "note": "Edits never overwrite history. MoneyTrail cancels the original with an exact opposite entry, then records the corrected one."
     },
     "fromGroup": "Group",
-    "fromReceipt": "From a receipt"
+    "fromReceipt": "From a receipt",
+    "fromRule": "From a recurring rule",
+    "tabs": {
+      "label": "Transactions",
+      "all": "All transactions",
+      "recurring": "Recurring"
+    }
   },
   "notFound": {
     "title": "Page not found",
@@ -1149,6 +1156,120 @@
       "note": "Your own tax ID is never kept, even when the receipt has it.",
       "loading": "Loading the receipt…",
       "loadFailed": "Could not load the receipt."
+    }
+  },
+  "recurring": {
+    "title": "Recurring",
+    "description": "Rent, salary and subscriptions, recorded for you on their day.",
+    "new": "New recurring transaction",
+    "loading": "Loading your recurring transactions…",
+    "loadFailed": "Could not load your recurring transactions.",
+    "listTitle": "Rules",
+    "active_one": "{{count}} active",
+    "active_other": "{{count}} active",
+    "paused_one": "{{count}} paused",
+    "paused_other": "{{count}} paused",
+    "nothingActive": "Nothing repeats now.",
+    "next": "Next: {{date}}",
+    "pausedBadge": "Paused",
+    "notRunning": "Not running",
+    "schedule": "{{cadence}} · {{category}} · {{account}}",
+    "scheduleTransfer": "{{cadence}} · {{from}} → {{to}}",
+    "menu": "Options for {{name}}",
+    "edit": "Edit",
+    "pause": "Pause",
+    "resume": "Resume",
+    "end": "End it",
+    "pausedByYou": "You paused it on {{date}}. It records nothing until you resume it.",
+    "pausedBecause": {
+      "account_archived": "Paused on {{date}}: the account {{name}} was archived, so this one could not be recorded.",
+      "category_archived": "Paused on {{date}}: the category {{name}} was archived, so this one could not be recorded.",
+      "other": "Paused on {{date}}: its transaction could not be recorded."
+    },
+    "chooseAccount": "Choose another account",
+    "chooseCategory": "Choose another category",
+    "change": "Change it",
+    "changeFailed": "Could not change it.",
+    "ended": "Ended ({{count}})",
+    "endedOn": "ended on {{date}}",
+    "confirmEnd": {
+      "title": "End “{{name}}”?",
+      "description": "It records nothing after today. The transactions it recorded stay as they are: edit or reverse them in All transactions.",
+      "notStarted": "It records only its first transaction, on {{date}}. To record none, pause it instead.",
+      "keep": "Keep it",
+      "end": "End it"
+    },
+    "comingUp": {
+      "title": "Coming up",
+      "period": "The next 30 days",
+      "none": "Nothing in the next 30 days.",
+      "transfer": "{{weekday}} · transfer",
+      "note": "Each one is recorded early in the morning of its day. Then it is an ordinary transaction: you can edit or reverse it, and the rule stays as it is."
+    },
+    "empty": {
+      "title": "Nothing recurring yet",
+      "description": "Rent, salary and subscriptions can be recorded for you on their day. Choose Repeat when you add one."
+    },
+    "cadence": {
+      "weekly": "Every {{weekday}}",
+      "weeklyMasculine": "Every {{weekday}}",
+      "monthly": "Every month on the {{day}}",
+      "monthlyLate": "Every month on the {{day}}, or on its last day when it has fewer",
+      "yearly": "Every year on {{date}}",
+      "yearlyLeap": "Every year on {{date}}, or on 28 February in the other years"
+    },
+    "ordinal": {
+      "one": "{{day}}st",
+      "two": "{{day}}nd",
+      "few": "{{day}}rd",
+      "other": "{{day}}th"
+    },
+    "form": {
+      "repeat": "Repeat",
+      "never": "Never",
+      "frequencies": {
+        "WEEKLY": "Weekly",
+        "MONTHLY": "Monthly",
+        "YEARLY": "Yearly"
+      },
+      "ends": "Ends",
+      "endsNever": "Never",
+      "endsOnDate": "On a date",
+      "lastDate": "Last date",
+      "lastDateRequired": "Pick the last date.",
+      "lastDateBeforeStart": "The last date is before the first, {{date}}.",
+      "lastDateBeforeToday": "The last date can be today at the earliest.",
+      "startsTooEarly": "A transaction that repeats starts a year ago at the most: on {{date}} or later.",
+      "nothingNow": "Saving records nothing yet.",
+      "thisOneNow": "Saving records this one now.",
+      "manyNow": "Saving records {{count}} transactions now, from {{from}} to {{to}}.",
+      "first": "The first one is on {{date}}.",
+      "next": "The next one is on {{date}}.",
+      "last": "The last one is on {{date}}.",
+      "nextIsLast": "The next one, on {{date}}, is the last.",
+      "onlyOne": "The only one is on {{date}}.",
+      "thatIsTheLast": "That is also the last one.",
+      "noneAfter": "There are none after them.",
+      "submit": "Add and repeat",
+      "editTitle": "Edit recurring transaction",
+      "repeats": "Repeats",
+      "since": "{{cadence}}, since {{date}}.",
+      "editNote": "A change applies to the transactions still to come: those already recorded stay as they are. To repeat on another day, end this one and make another.",
+      "resumeNote": "Saving resumes it from today: the days it was paused are skipped.",
+      "saveAndResume": "Save and resume"
+    },
+    "origin": {
+      "title": "Recorded by a recurring rule",
+      "rule": "Rule",
+      "repeats": "Repeats",
+      "nextOne": "Next one",
+      "state": "State",
+      "paused": "Paused",
+      "endedOn": "Ended on",
+      "note": "Editing or reversing this one changes only this one. The rule and its next transactions stay as they are.",
+      "open": "Open the rule",
+      "loading": "Loading the rule…",
+      "loadFailed": "Could not load the rule."
     }
   }
 }

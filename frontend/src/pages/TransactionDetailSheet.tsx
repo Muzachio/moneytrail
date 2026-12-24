@@ -15,6 +15,7 @@ import {
   useTransaction,
 } from '@/api/transactions'
 import { LoadFailed, Loading } from '@/components/QueryState'
+import { RecurringOrigin } from '@/components/recurring/RecurringOrigin'
 import { ReceiptOrigin } from '@/components/receipts/ReceiptOrigin'
 import { TransactionDialog } from '@/components/transactions/TransactionDialog'
 import { useLedgerNames } from '@/components/transactions/useLedgerNames'
@@ -205,6 +206,9 @@ function DetailContent({
           receiptId={transaction.origin.sourceId}
           transaction={transaction}
         />
+      )}
+      {transaction.origin?.kind === 'RECURRING_RULE' && (
+        <RecurringOrigin ruleId={transaction.origin.sourceId} />
       )}
       <Details transaction={transaction} names={names} longDay={longDay} />
       <Ledger detail={detail} names={names} />

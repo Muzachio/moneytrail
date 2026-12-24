@@ -13,6 +13,7 @@ import { i18n } from '@/i18n/i18n'
 import type { Problem } from '@/api/problem'
 import type { CurrentUser } from '@/api/session'
 import type { NewReceipt, Receipt } from '@/api/invoices'
+import type { NewRecurringRule, RecurringRuleUpdate } from '@/api/recurring'
 import type {
   ExportQuery,
   NewTransaction,
@@ -33,6 +34,7 @@ import {
   type TestInvite,
 } from './fakeGroups'
 import { fakeReceipts, type TestMerchant } from './fakeReceipts'
+import { fakeRecurring, type TestRule } from './fakeRecurring'
 import { fakeTransactions, Refused } from './fakeTransactions'
 
 /** An invented user for tests. */
@@ -196,6 +198,7 @@ export function mockApi({
   exportFile = emptyExport,
   merchants = {},
   receipts = [],
+  recurringRules = [],
 }: {
   user?: CurrentUser | null
   accounts?: Account[]
@@ -214,6 +217,8 @@ export function mockApi({
   merchants?: Record<string, TestMerchant>
   /** Receipts recorded already, each with its transaction among `transactions`. */
   receipts?: Receipt[]
+  /** Recurring rules made already, with the day of their next occurrence. */
+  recurringRules?: TestRule[]
 } = {}) {
   const state = {
     accounts: accounts.map((account) => ({ ...account })),
@@ -242,6 +247,7 @@ export function mockApi({
     receipts,
     testId,
   )
+  const recurringFake = fakeRecurring(ledger, recurringRules, testId)
   const keys = new Map<string, { request: string; answer: Answer }>()
   /**
    * Each group's mirror in the person's ledger (#94): turning it on opens a group account with the
@@ -355,6 +361,12 @@ export function mockApi({
         return ok(
           mirrors.get(init?.params?.path?.id ?? '') ?? { enabled: false },
         )
+      case '/v1/recurring-rules':
+        return ok(recurringFake.list())
+      case '/v1/recurring-rules/{id}':
+        return refusing(() =>
+          ok(recurringFake.get(init?.params?.path?.id ?? '')),
+        )
     }
     const answer = groupsFake.get(path, init)
     if (answer) {
@@ -407,6 +419,13 @@ export function mockApi({
     if (path === '/v1/invoices') {
       return idempotent(path, init, () =>
         refusing(() => ok(receiptsFake.create(init.body as NewReceipt), 201)),
+      )
+    }
+    if (path === '/v1/recurring-rules') {
+      return idempotent(path, init, () =>
+        refusing(() =>
+          ok(recurringFake.create(init.body as NewRecurringRule), 201),
+        ),
       )
     }
     if (path === '/v1/transactions') {
@@ -469,6 +488,14 @@ export function mockApi({
     init: RequestInit,
   ) => {
     const id = init.params?.path?.id
+    // It can record transactions, so it takes an Idempotency-Key.
+    if (path === '/v1/recurring-rules/{id}') {
+      return idempotent(path, init, () =>
+        refusing(() =>
+          ok(recurringFake.update(id ?? '', init.body as RecurringRuleUpdate)),
+        ),
+      )
+    }
     if (path === '/v1/accounts/{id}') {
       const account = state.accounts.find((account) => account.id === id)
       if (account === undefined) {
@@ -577,6 +604,7 @@ export function mockApi({
     ledger,
     transactions: ledger.versions,
     receipts: receiptsFake.receipts,
+    recurringRules: recurringFake.rules,
     merchants: receiptsFake.merchants,
     /** Records a receipt as another device would, without a request from the page. */
     recordReceipt: receiptsFake.create,
