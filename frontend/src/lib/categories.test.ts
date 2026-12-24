@@ -2,12 +2,14 @@ import { PawPrint, Tag, Utensils } from 'lucide-react'
 import { describe, expect, it } from 'vitest'
 import type { CategoryIcon, CategoryKey } from '@/api/categories'
 import { i18n } from '@/i18n/i18n'
+import { testCategory } from '@/test/mockApi'
 import {
   categoryIcon,
   categoryIconNames,
   categoryKeys,
   categoryName,
   knownNames,
+  mostUsedCategories,
   naming,
 } from './categories'
 
@@ -113,5 +115,38 @@ describe('categoryIcon', () => {
       'tram-front',
     ])
     expect(new Set(categoryIconNames).size).toBe(36)
+  })
+})
+
+describe('mostUsedCategories', () => {
+  const [a, b, c, d, e, f, g, h] = [...'abcdefgh'].map((id) =>
+    testCategory('EXPENSE', { id, name: id }),
+  )
+
+  it('keeps the six most used ones, in the order of the list', () => {
+    const use = { h: 9, a: 1, g: 2, c: 3, d: 4, e: 5, unknown: 50 }
+    expect(mostUsedCategories([a, b, c, d, e, f, g, h], use)).toEqual([
+      a,
+      c,
+      d,
+      e,
+      g,
+      h,
+    ])
+  })
+
+  it('fills up with the first ones of the list', () => {
+    expect(mostUsedCategories([a, b, c, d, e, f, g, h], { h: 1 })).toEqual([
+      a,
+      b,
+      c,
+      d,
+      e,
+      h,
+    ])
+  })
+
+  it('keeps them all when only one would stay out', () => {
+    expect(mostUsedCategories([a, b, c, d, e, f, g], {})).toHaveLength(7)
   })
 })

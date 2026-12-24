@@ -10,7 +10,7 @@ import { useMoneyMutation } from './moneyMutation'
 import { dataOrThrow } from './problem'
 import { reportsKey } from './reports'
 import type { components } from './schema'
-import type { Day } from '@/lib/dates'
+import { addMonths, type Day, type Month } from '@/lib/dates'
 import { firstLines } from '@/lib/exports'
 
 export type Transaction = components['schemas']['Transaction']
@@ -62,6 +62,44 @@ export function useTransactions(filters: TransactionFilters) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor,
     placeholderData: keepPreviousData,
+  })
+}
+
+/** The API's largest page: what `useCategoryUse` counts of each month. */
+const LARGEST_PAGE = 100
+
+/** An hour, in milliseconds: which categories are used most changes slowly. */
+const CATEGORY_USE_STALE_TIME = 60 * 60 * 1000
+
+/**
+ * How many transactions each category has in `month` and the month before, by category id, counting
+ * the newest of each month up to a page.
+ *
+ * It only puts the most used categories first, so nothing waits for it: outside `transactionsKey`,
+ * saving a transaction does not fetch it again.
+ */
+export function useCategoryUse(month: Month) {
+  return useQuery({
+    queryKey: ['category-use', month],
+    queryFn: async () => {
+      const pages = await Promise.all(
+        [month, addMonths(month, -1)].map(async (counted) =>
+          dataOrThrow(
+            await api.GET('/v1/transactions', {
+              params: { query: { month: counted, limit: LARGEST_PAGE } },
+            }),
+          ),
+        ),
+      )
+      const use: Record<string, number> = {}
+      for (const { categoryId } of pages.flatMap((page) => page.items)) {
+        if (categoryId !== undefined) {
+          use[categoryId] = (use[categoryId] ?? 0) + 1
+        }
+      }
+      return use
+    },
+    staleTime: CATEGORY_USE_STALE_TIME,
   })
 }
 

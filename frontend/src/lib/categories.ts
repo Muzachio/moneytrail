@@ -158,6 +158,30 @@ export function isDefaultCategory(
   return category.default
 }
 
+/** How many categories the transaction dialog shows before "Show all". */
+const SHORT_LIST = 6
+
+/**
+ * The categories to offer first: the ones with the most transactions in `use`, by category id, in
+ * the order of the whole list, so that a chip does not change place whenever the counts do. Without
+ * enough used ones, the first of the list fill the rest.
+ *
+ * All of them when only one would stay out: its chip takes no more room than "Show all".
+ */
+export function mostUsedCategories(
+  categories: Category[],
+  use: Record<string, number>,
+): Category[] {
+  if (categories.length <= SHORT_LIST + 1) {
+    return categories
+  }
+  const count = ({ id }: Category) => use[id] ?? 0
+  const top = new Set(
+    [...categories].sort((a, b) => count(b) - count(a)).slice(0, SHORT_LIST),
+  )
+  return categories.filter((category) => top.has(category))
+}
+
 /** What names and draws a category: a `Category`, or one in a report (`CategorySpending`). */
 type Named = Pick<Category, 'key' | 'name' | 'icon'>
 

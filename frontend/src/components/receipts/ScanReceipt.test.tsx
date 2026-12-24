@@ -94,7 +94,7 @@ describe('Scanning a receipt in the new-transaction dialog', () => {
     })
     await within(dialog).findByRole('radio', { name: 'Food' })
     fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Scan a receipt' }),
+      within(dialog).getByRole('button', { name: 'Scan receipt' }),
     )
     await screen.findByRole('dialog', { name: 'Scan a receipt' })
     return { ...api, dialog, router }
@@ -531,7 +531,7 @@ describe('Scanning a receipt in the new-transaction dialog', () => {
     expect(within(dialog).getByRole('radio', { name: 'Expense' })).toBeChecked()
 
     fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Scan a receipt' }),
+      within(dialog).getByRole('button', { name: 'Scan receipt' }),
     )
     pasteCode(dialog, receiptCode())
     await within(dialog).findByRole('heading', { name: 'New expense' })
@@ -550,9 +550,7 @@ describe('Scanning a receipt in the new-transaction dialog', () => {
     )
     const dialog = await screen.findByRole('dialog', { name: 'Novo movimento' })
     await within(dialog).findByRole('radio', { name: 'Alimentação' })
-    fireEvent.click(
-      within(dialog).getByRole('button', { name: 'Ler uma fatura' }),
-    )
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ler fatura' }))
 
     expect(
       await within(dialog).findByText(
