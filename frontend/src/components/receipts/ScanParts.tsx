@@ -78,12 +78,11 @@ export function CameraFeed({
     reading.problem !== null && shownProblems.includes(reading.problem.source)
       ? reading.problem
       : null
-  const status =
-    state === 'starting'
+  const status = reading.busy
+    ? t('receipts.reading')
+    : state === 'starting'
       ? t('receipts.camera.starting')
-      : reading.busy
-        ? t('receipts.reading')
-        : t('receipts.camera.looking')
+      : t('receipts.camera.looking')
   const top = phone ? 'top-17' : 'top-3'
 
   return (
@@ -95,6 +94,15 @@ export function CameraFeed({
         playsInline
         aria-hidden
         className="absolute inset-0 size-full object-cover"
+      />
+      {/* Over the video rather than hiding it: a browser may not lay out or play a hidden one. */}
+      <span
+        aria-hidden
+        className={cn(
+          'absolute inset-0 transition-opacity duration-200 motion-reduce:transition-none',
+          phone ? 'bg-neutral-900' : 'bg-neutral-800',
+          state !== 'starting' && 'opacity-0',
+        )}
       />
       <ViewFinder
         className={cn(
