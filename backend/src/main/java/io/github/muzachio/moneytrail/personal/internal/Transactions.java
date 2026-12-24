@@ -90,6 +90,15 @@ class Transactions {
     }
 
     /**
+     * The checks of {@link #record(UUID, Movement, TransactionOrigin)}, for a transaction another
+     * module records later (ADR-0018). Like the reversal's replacement, it may keep the archived
+     * accounts and categories in {@code mayBeArchived}.
+     */
+    void check(UUID userId, Movement movement, Set<UUID> mayBeArchived) {
+        checkUsable(movement, accountsOf(personalLedgers.ledgerOf(userId)), mayBeArchived);
+    }
+
+    /**
      * The versions in effect of the transactions recorded from these sources (ADR-0018), with the
      * source of each. Every version of a transaction keeps its origin, so the entries recorded from a
      * source may share one history; it is read once, and its last entry is the version in effect

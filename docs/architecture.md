@@ -246,7 +246,8 @@ Other modules record personal transactions only through `personal`'s public API
 `POST /v1/transactions`, in the caller's database transaction, with an **origin** (a receipt, a
 recurring rule or an import, and its id). `personal` keeps the origin in `transaction_origins`,
 returns it with the transaction and carries it into an edit's correction; an automated transaction
-is otherwise an ordinary one, which the person edits or reverses as any other. Every change
+is otherwise an ordinary one, which the person edits or reverses as any other. The same API checks a
+transaction without recording it, for a recurring rule saved before its first occurrence. Every change
 publishes `TransactionRecorded` or `TransactionReversed` in its transaction: a new transaction, an
 edit (the version replaced, then the correction), a reversal, and each entry of a group's mirror.
 They carry the person, the transaction's id, the type, the category, the amount and the date, and
@@ -394,12 +395,19 @@ constraint, since a reversed receipt may be recorded again.
 
 **Recurring transactions** (`recurring`, ADR-0018). A rule repeats an expense, income or transfer
 weekly, monthly on a day (the 31st falls on a shorter month's last day) or yearly, from a start date
-to an optional end date, in Europe/Lisbon days. It records every occurrence from its start date:
-those already due when it is created at once, the rest on their day by the daily job, which catches
-up days it missed. `recurring_occurrences` is unique on the rule and the day and is written with the
-entry, so no occurrence is recorded twice. A change applies to future occurrences; a pause skips the
-days until it is resumed; an occurrence whose account or category was archived pauses its rule with
-the reason.
+to an optional end date, in Europe/Lisbon days. The `k`-th occurrence is `k` weeks, months or years
+after the start date, counted from it rather than from the one before, so a rule on the 31st comes
+back to the 31st after a shorter month. It records every occurrence from its start date: those
+already due when it is created at once (so the start date is at most a year back), the rest on their
+day by the daily job, which catches up days it missed. `next_on` is the day of the next occurrence to
+record and only moves forward; `recurring_occurrences` is unique on the rule and the day and is
+written with the entry, so no occurrence is recorded twice, and a reversed one stays recorded. A
+request that records or changes a rule, and the job, take the rule's row lock first. A change applies
+to the occurrences not recorded yet; a pause skips the days until it is resumed, and so does moving
+the end of an ended rule; an occurrence whose account or category was archived pauses its rule with
+personal's refusal code. The job records one rule per transaction, so a rule that fails stops no
+other, and writes the pause in a transaction of its own, only if the rule's `version` shows nobody
+changed it since the refusal.
 
 **Budgets** (`budgets`, [ADR-0020](adr/0020-budgets-and-alerts.md)). A budget is a monthly limit
 for one expense category from a month on, kept as one row per change, so earlier months keep the
@@ -486,10 +494,11 @@ receipts         (id uuid pk, user_id, entry_id fk journal_entries, merchant_tax
 merchants        (user_id, tax_id char(9), name, category_id fk accounts null, updated_at,
                   pk(user_id, tax_id))  -- invoices': each person's merchant memory
 
-recurring_rules  (id uuid pk, user_id, type, amount_minor bigint, account_id fk accounts,
+recurring_rules  (id uuid pk, user_id, type, amount_minor bigint, currency, account_id fk accounts,
                   category_id or to_account_id fk accounts, description, frequency
                   check in ('WEEKLY','MONTHLY','YEARLY'), starts_on, ends_on, next_on,
-                  paused_at, paused_reason, created_at)  -- recurring's
+                  paused_at, paused_reason (null: paused by the person), version,
+                  created_at)  -- recurring's
 recurring_occurrences (rule_id fk, occurs_on date, entry_id fk journal_entries unique,
                   pk(rule_id, occurs_on))  -- each occurrence recorded once
 

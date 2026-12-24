@@ -5,6 +5,7 @@ import io.github.muzachio.moneytrail.personal.PersonalTransactions;
 import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,6 +31,11 @@ class AutomatedTransactions implements PersonalTransactions {
     @Override
     public UUID record(UUID userId, NewTransaction transaction, TransactionOrigin origin) {
         return transactions.record(userId, toMovement(transaction), origin).id();
+    }
+
+    @Override
+    public void check(UUID userId, NewTransaction transaction, Set<UUID> mayBeArchived) {
+        transactions.check(userId, toMovement(transaction), mayBeArchived);
     }
 
     @Override

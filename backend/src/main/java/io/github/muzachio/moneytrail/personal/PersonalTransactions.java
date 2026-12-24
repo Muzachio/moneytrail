@@ -2,6 +2,7 @@ package io.github.muzachio.moneytrail.personal;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -26,6 +27,17 @@ public interface PersonalTransactions {
      * @return the id of the new transaction, its journal entry's
      */
     UUID record(UUID userId, NewTransaction transaction, TransactionOrigin origin);
+
+    /**
+     * Runs the checks of {@link #record} and records nothing, for a module that keeps a transaction
+     * to record later, such as a recurring rule: the person learns that it would be refused when they
+     * save it, not on the day it falls due. It refuses with the same exceptions, in the caller's
+     * transaction too.
+     *
+     * @param mayBeArchived accounts and categories that may be archived: a paused rule records
+     *     nothing, so it may keep one it already had
+     */
+    void check(UUID userId, NewTransaction transaction, Set<UUID> mayBeArchived);
 
     /**
      * The transactions of the person's recorded from these sources that are still in effect, edited

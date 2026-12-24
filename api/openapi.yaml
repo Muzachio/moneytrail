@@ -60,6 +60,10 @@ tags:
       Receipts read from the fiscal QR code of Portuguese invoices, recorded as transactions, and
       what each user told the app about the merchants they buy from
       (docs/adr/0019-receipts-from-the-fiscal-qr-code.md).
+  - name: recurring
+    description: |
+      Rules that record the same expense, income or transfer every week, month or year, on its day:
+      rent, salary, subscriptions (docs/adr/0018-automated-transactions.md).
 security:
   - sessionCookie: []
 paths:
@@ -1672,6 +1676,132 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/ReceiptNotFound'
+  /v1/recurring-rules:
+    get:
+      operationId: listRecurringRules
+      tags: [recurring]
+      summary: List the user's recurring rules
+      description: Every rule of the user's, active, paused or ended, in the order they were made.
+      responses:
+        '200':
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringRuleList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+    post:
+      operationId: createRecurringRule
+      tags: [recurring]
+      summary: Make a rule that records a transaction every week, month or year
+      description: |
+        Saves a rule that records the same expense, income or transfer on each of its days, from
+        `startsOn` until `endsOn` when it has one (`RecurringFrequency` says which days). Days are
+        Europe/Lisbon days, as everywhere in the API.
+
+        A rule records every occurrence from its start date. The ones already due, from `startsOn`
+        to today, are recorded by this request, in one database transaction with the rule; the
+        others are recorded on their day by a job that runs early every morning (03:00 UTC) and also
+        records the days it missed while the app was down. That is why `startsOn` can be at most a
+        year before today, and why the request takes an `Idempotency-Key`: it moves money.
+
+        Each occurrence is an ordinary transaction, recorded as `POST /v1/transactions` records one,
+        with the rule as its `origin`: the user edits and reverses it like any other. The rule is
+        checked as that endpoint checks a transaction, even when its first occurrence is still to
+        come, and refused with the same codes.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewRecurringRule'
+      responses:
+        '201':
+          description: The rule, after recording the occurrences already due.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringRule'
+        '400':
+          $ref: '#/components/responses/BadRecurringRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyInUse'
+        '422':
+          $ref: '#/components/responses/RecurringRuleRefused'
+  /v1/recurring-rules/{id}:
+    parameters:
+      - $ref: '#/components/parameters/RecurringRuleId'
+    get:
+      operationId: getRecurringRule
+      tags: [recurring]
+      summary: Get a recurring rule
+      description: |
+        A rule of the user's, also for the detail of a transaction recorded from it (its
+        `origin.sourceId`). It stays readable once it has ended.
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/RecurringRuleNotFound'
+    patch:
+      operationId: updateRecurringRule
+      tags: [recurring]
+      summary: Change what a rule records, or pause, resume or end it
+      description: |
+        Changes the properties sent and leaves the others as they are. A change applies to the
+        occurrences not recorded yet. The ones already recorded are ordinary transactions and stay as
+        they are, and reversing one does not make the rule record it again. When a rule repeats never
+        changes: for another day or frequency, end it and make another.
+
+        - `paused: true` stops the rule from recording; `paused: false` resumes it from today on: the
+          days it was paused are skipped, not recorded at once.
+        - `endsOn` makes a day the rule's last, today at the earliest, and `noEnd: true` removes its
+          end. Moving the end of an ended rule past today starts it again from today on, as resuming
+          does.
+
+        When the rule records after the change (it is neither paused nor ended), it is checked as
+        `POST /v1/transactions` checks a transaction, and the occurrences due by today are recorded at
+        once: today's, say, when it is resumed on one of its days. A paused or ended rule records
+        nothing, so it may keep an archived account or category it already had, but an account or a
+        category sent must be one a new transaction could use.
+
+        It can record transactions, so it takes an `Idempotency-Key`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecurringRuleUpdate'
+      responses:
+        '200':
+          description: The rule after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecurringRule'
+        '400':
+          $ref: '#/components/responses/BadRecurringRule'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/RecurringRuleNotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyInUse'
+        '422':
+          $ref: '#/components/responses/RecurringRuleRefused'
 components:
   securitySchemes:
     sessionCookie:
@@ -1742,6 +1872,14 @@ components:
       in: path
       required: true
       description: The receipt's id, the `origin.sourceId` of the transaction recorded from it.
+      schema:
+        type: string
+        format: uuid
+    RecurringRuleId:
+      name: id
+      in: path
+      required: true
+      description: The rule's id, the `origin.sourceId` of the transactions it recorded.
       schema:
         type: string
         format: uuid
@@ -2261,6 +2399,50 @@ components:
             status: 404
             detail: There is no receipt with this id.
             code: receipt_not_found
+    BadRecurringRule:
+      description: |
+        `bad_request`: the request is malformed or breaks a rule of its schema, such as a property of
+        the other type of transaction, or `endsOn` together with `noEnd`. `invalid_period`: the
+        rule's days do not fit: `endsOn` is before `startsOn`, or before today in a change, or
+        `startsOn` is more than a year before today.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Bad Request
+            status: 400
+            detail: The rule starts on 2025-11-30, before 2025-12-24, a year before today.
+            code: invalid_period
+    RecurringRuleRefused:
+      description: |
+        The request is well formed, but the rule cannot record what it says. `code` is one of
+        `TransactionRefused`'s, about the transaction each occurrence records (`account_not_found`,
+        `category_not_found`, `category_kind_mismatch`, `account_archived`, `category_archived`,
+        `account_from_group`, `currency_mismatch`), or `idempotency_key_reused` (see
+        `IdempotencyKeyReused`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: Account 0193f6a2-6b1e-7c4d-9a2f-3e5d7c9b1a20 is archived.
+            code: account_archived
+    RecurringRuleNotFound:
+      description: |
+        The user has no recurring rule with this id. Another user's rule answers the same, so whether
+        it exists is not revealed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Not Found
+            status: 404
+            detail: There is no recurring rule with this id.
+            code: recurring_rule_not_found
   schemas:
     Health:
       type: object
@@ -4086,6 +4268,183 @@ components:
         recordedAt:
           type: string
           format: date-time
+    RecurringFrequency:
+      type: string
+      enum: [WEEKLY, MONTHLY, YEARLY]
+      description: |
+        How often a rule repeats, counted from its `startsOn`:
+
+        - `WEEKLY`: on that day of the week.
+        - `MONTHLY`: on that day of the month, or on the last day of a month that has none: a rule
+          that starts on 31 January falls on 28 or 29 February, 31 March, 30 April and so on.
+        - `YEARLY`: on that day of that month, and on 28 February in the years with no 29 February.
+    RecurringRuleStatus:
+      type: string
+      enum: [ACTIVE, PAUSED, ENDED]
+      description: |
+        `ACTIVE`: it records its next occurrence on `nextOn`. `PAUSED`: it records nothing until it
+        is resumed; the user paused it, or the app did when an occurrence could not be recorded
+        (`pausedBecause`). `ENDED`: none of its occurrences is left before its `endsOn`.
+    NewRecurringRule:
+      type: object
+      required: [type, amount, description, frequency, startsOn]
+      description: |
+        What each occurrence records, as `NewTransaction` takes it without its day, and when it
+        repeats. An expense or an income takes `categoryId` and `accountId`; a transfer takes
+        `fromAccountId` and `toAccountId`, two different accounts. The properties of the other type
+        are refused with `400`.
+      properties:
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+          description: How much each occurrence moves, always above zero; `type` says in which direction.
+        description:
+          $ref: '#/components/schemas/TransactionDescription'
+          description: The description of each transaction it records. Spaces around it are removed.
+        categoryId:
+          type: string
+          format: uuid
+          description: An expense category for an expense, an income category for an income.
+        accountId:
+          type: string
+          format: uuid
+          description: The account an expense is paid from, or an income is received in.
+        fromAccountId:
+          type: string
+          format: uuid
+          description: The account a transfer takes the money from.
+        toAccountId:
+          type: string
+          format: uuid
+          description: The account a transfer puts the money in.
+        frequency:
+          $ref: '#/components/schemas/RecurringFrequency'
+        startsOn:
+          type: string
+          format: date
+          description: |
+            The day of the first occurrence, which sets the day of the others (`RecurringFrequency`).
+            At most a year before today: the occurrences due by today are recorded at once.
+          example: '2026-12-01'
+        endsOn:
+          type: string
+          format: date
+          description: |
+            The last day an occurrence may fall on, not before `startsOn`. Without it, the rule repeats
+            until it is ended.
+          example: '2027-11-30'
+    RecurringRuleUpdate:
+      type: object
+      minProperties: 1
+      description: |
+        The properties to change, at least one: a body that changes nothing, such as
+        `{"noEnd": false}` alone, is refused with `400`. A rule keeps its type: an expense or an income
+        rule takes `categoryId` and `accountId`, a transfer rule `fromAccountId` and `toAccountId`, and
+        the properties of the other type are refused with `400`.
+      properties:
+        amount:
+          $ref: '#/components/schemas/PositiveMoney'
+          description: How much each occurrence still to come moves.
+        description:
+          $ref: '#/components/schemas/TransactionDescription'
+          description: The description of each transaction still to come. Spaces around it are removed.
+        categoryId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        fromAccountId:
+          type: string
+          format: uuid
+        toAccountId:
+          type: string
+          format: uuid
+        endsOn:
+          type: string
+          format: date
+          description: The rule's new last day, not before today nor before its `startsOn`.
+        noEnd:
+          type: boolean
+          description: |
+            `true` removes the rule's end, so that it repeats until it is ended; `false` changes
+            nothing. Not together with `endsOn`.
+        paused:
+          type: boolean
+          description: '`true` pauses the rule, `false` resumes it from today on.'
+    RecurringRule:
+      type: object
+      required: [id, type, amount, description, frequency, startsOn, status, createdAt]
+      description: |
+        A rule and what it records on each of its days. Expense and income rules come with
+        `categoryId` and `accountId`, transfer rules with `fromAccountId` and `toAccountId`. Look the
+        ids up in the user's categories and accounts, archived ones included.
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The rule's id, the `origin.sourceId` of each transaction it recorded.
+        type:
+          $ref: '#/components/schemas/TransactionType'
+        amount:
+          $ref: '#/components/schemas/Money'
+          description: How much each occurrence still to come moves, above zero.
+        description:
+          type: string
+        categoryId:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        fromAccountId:
+          type: string
+          format: uuid
+        toAccountId:
+          type: string
+          format: uuid
+        frequency:
+          $ref: '#/components/schemas/RecurringFrequency'
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+          description: Only on a rule with an end, the last day an occurrence may fall on.
+        status:
+          $ref: '#/components/schemas/RecurringRuleStatus'
+        nextOn:
+          type: string
+          format: date
+          description: |
+            Only on an `ACTIVE` rule: the day of its next occurrence, not recorded yet. The job records
+            it early on that day, so until then it can be today, or an earlier day after the app was
+            down.
+        pausedAt:
+          type: string
+          format: date-time
+          description: Only on a `PAUSED` rule, when it was paused.
+        pausedBecause:
+          type: string
+          description: |
+            Only on a rule the app paused rather than the user: the `code` with which its occurrence
+            was refused, one of `TransactionRefused`'s, such as `account_archived` or
+            `category_archived` when an account or a category it uses was archived since. Choosing
+            another one and resuming the rule makes it record again.
+          example: account_archived
+        createdAt:
+          type: string
+          format: date-time
+    RecurringRuleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecurringRule'
     Problem:
       type: object
       description: RFC 9457 problem details, plus a stable `code` that clients can rely on.
