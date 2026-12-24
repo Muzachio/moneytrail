@@ -76,7 +76,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         /** A category of Ana's group's own (#132), under its path or in an expense's body. */
         GROUP_CATEGORY,
         /** A receipt Ana recorded (#139). */
-        RECEIPT
+        RECEIPT,
+        /** A recurring rule of Ana's (#141). */
+        RECURRING_RULE
     }
 
     /**
@@ -115,8 +117,19 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         MvcTestResult send(Person by, UUID groupId, UUID childId);
     }
 
-    /** Everyone has data of their own, a group of their own included, to fill what a case does not test. */
-    record Person(UUID id, UUID account, UUID otherAccount, UUID category, UUID transaction, UUID group) {}
+    /**
+     * Everyone has data of their own, a group and two recurring rules of their own included, to fill
+     * what a case does not test: {@code rule} an expense's, {@code transferRule} a transfer's.
+     */
+    record Person(
+            UUID id,
+            UUID account,
+            UUID otherAccount,
+            UUID category,
+            UUID transaction,
+            UUID group,
+            UUID rule,
+            UUID transferRule) {}
 
     /**
      * Ana owns everything. Bea is another user, a stranger to Ana's group. Rita was a member of the
@@ -450,7 +463,63 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             entry(
                     "createReceipt body.categoryId",
                     new Case(Kind.CATEGORY, (f, by, id) -> post("/v1/invoices", by.id(), receipt(by.account(), id)))),
-            entry("getReceipt path.id", new Case(Kind.RECEIPT, (f, by, id) -> get("/v1/invoices/" + id, by.id()))));
+            entry("getReceipt path.id", new Case(Kind.RECEIPT, (f, by, id) -> get("/v1/invoices/" + id, by.id()))),
+            entry(
+                    "createRecurringRule body.accountId",
+                    new Case(
+                            Kind.ACCOUNT,
+                            (f, by, id) -> post("/v1/recurring-rules", by.id(), recurringExpense(by.category(), id)))),
+            entry(
+                    "createRecurringRule body.categoryId",
+                    new Case(
+                            Kind.CATEGORY,
+                            (f, by, id) -> post("/v1/recurring-rules", by.id(), recurringExpense(id, by.account())))),
+            entry(
+                    "createRecurringRule body.fromAccountId",
+                    new Case(
+                            Kind.ACCOUNT,
+                            (f, by, id) ->
+                                    post("/v1/recurring-rules", by.id(), recurringTransfer(id, by.otherAccount())))),
+            entry(
+                    "createRecurringRule body.toAccountId",
+                    new Case(
+                            Kind.ACCOUNT,
+                            (f, by, id) ->
+                                    post("/v1/recurring-rules", by.id(), recurringTransfer(by.otherAccount(), id)))),
+            entry(
+                    "getRecurringRule path.id",
+                    new Case(Kind.RECURRING_RULE, (f, by, id) -> get("/v1/recurring-rules/" + id, by.id()))),
+            entry(
+                    "updateRecurringRule path.id",
+                    new Case(Kind.RECURRING_RULE, (f, by, id) -> patch("/v1/recurring-rules/" + id, by.id(), """
+                    {"description": "Taken"}"""))),
+            // Each person changes a rule of their own, which then names the id tried.
+            entry(
+                    "updateRecurringRule body.accountId",
+                    new Case(
+                            Kind.ACCOUNT,
+                            (f, by, id) -> patch("/v1/recurring-rules/" + by.rule(), by.id(), """
+                    {"accountId": "%s"}""".formatted(id)))),
+            entry(
+                    "updateRecurringRule body.categoryId",
+                    new Case(
+                            Kind.CATEGORY,
+                            (f, by, id) -> patch("/v1/recurring-rules/" + by.rule(), by.id(), """
+                    {"categoryId": "%s"}""".formatted(id)))),
+            entry(
+                    "updateRecurringRule body.fromAccountId",
+                    new Case(
+                            Kind.ACCOUNT,
+                            (f, by, id) -> patch("/v1/recurring-rules/" + by.transferRule(), by.id(), """
+                            {"fromAccountId": "%s", "toAccountId": "%s"}""".formatted(
+                                            id, by.otherAccount())))),
+            entry(
+                    "updateRecurringRule body.toAccountId",
+                    new Case(
+                            Kind.ACCOUNT,
+                            (f, by, id) -> patch("/v1/recurring-rules/" + by.transferRule(), by.id(), """
+                            {"fromAccountId": "%s", "toAccountId": "%s"}""".formatted(
+                                            by.otherAccount(), id)))));
 
     @Test
     void everyIdARequestCanCarryHasACase() throws IOException {
@@ -630,6 +699,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                                 "the owner using a transaction's id as a receipt's",
                                 f.ana(),
                                 f.ana().transaction()));
+            case RECURRING_RULE ->
+                List.of(
+                        new Attempt("another user's rule", f.bea(), f.ana().rule()),
+                        new Attempt(
+                                "the owner using a transaction's id as a rule's",
+                                f.ana(),
+                                f.ana().transaction()));
         };
     }
 
@@ -645,6 +721,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             case SETTLEMENT -> f.groupSettlement();
             case GROUP_CATEGORY -> f.groupCategory();
             case RECEIPT -> f.receipt();
+            case RECURRING_RULE -> f.ana().rule();
         };
     }
 
@@ -691,6 +768,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                             (SELECT string_agg(user_id::text || ':' || tax_id || ':' || name || ':'
                                                || coalesce(category_id::text, ''), ',' ORDER BY user_id, tax_id)
                              FROM merchants),
+                            (SELECT string_agg(row_to_json(stored)::text, ',' ORDER BY id) FROM recurring_rules stored),
+                            (SELECT count(*) FROM recurring_occurrences),
                             (SELECT count(*) FROM idempotency_keys))""").query(String.class).single();
     }
 
@@ -830,7 +909,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         UUID transaction = idOf(post("/v1/transactions", id, expense(category, account)));
         UUID group = idOf(post("/v1/groups", id, """
                 {"name": "Own"}"""));
-        return new Person(id, account, otherAccount, category, transaction, group);
+        UUID rule = idOf(post("/v1/recurring-rules", id, recurringExpense(category, account)));
+        UUID transferRule = idOf(post("/v1/recurring-rules", id, recurringTransfer(account, otherAccount)));
+        return new Person(id, account, otherAccount, category, transaction, group, rule, transferRule);
     }
 
     private UUID signedInUser(String name) {
@@ -891,6 +972,19 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 {"qrCode": "%s", "accountId": "%s", "categoryId": "%s", "description": "Corner shop"}""".formatted(code, accountId, categoryId);
     }
 
+    /** A weekly expense from next week on, so making one records nothing yet. */
+    private static String recurringExpense(UUID categoryId, UUID accountId) {
+        return """
+                {"type": "EXPENSE", "amount": {"amountMinor": 1399, "currency": "EUR"}, "description": "Streaming",
+                 "categoryId": "%s", "accountId": "%s", "frequency": "WEEKLY", "startsOn": "%s"}""".formatted(categoryId, accountId, today().plusWeeks(1));
+    }
+
+    private static String recurringTransfer(UUID fromAccountId, UUID toAccountId) {
+        return """
+                {"type": "TRANSFER", "amount": {"amountMinor": 20000, "currency": "EUR"}, "description": "Savings",
+                 "fromAccountId": "%s", "toAccountId": "%s", "frequency": "MONTHLY", "startsOn": "%s"}""".formatted(fromAccountId, toAccountId, today().plusWeeks(1));
+    }
+
     private static String transfer(UUID fromAccountId, UUID toAccountId) {
         return """
                 {"type": "TRANSFER", "amount": {"amountMinor": 5000, "currency": "EUR"}, "occurredOn": "%s",
@@ -948,11 +1042,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 .exchange();
     }
 
+    /** With an {@code Idempotency-Key} too, which changing a recurring rule takes; the other PATCHes ignore it. */
     private MvcTestResult patch(String uri, UUID userId, String body) {
         return mvc.patch()
                 .uri(uri)
                 .with(user(userId.toString()))
                 .with(csrf())
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body)
                 .exchange();

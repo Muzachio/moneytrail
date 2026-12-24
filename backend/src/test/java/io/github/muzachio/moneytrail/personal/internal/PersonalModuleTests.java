@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -244,6 +245,42 @@ class PersonalModuleTests {
         assertThat(refusal(new NewTransaction.Expense(food, checking, eur(100), DAY, " "), anImport))
                 .isEqualTo("bad_request");
         assertThat(entriesOf(ana)).isZero();
+    }
+
+    /**
+     * A check runs the same checks and records nothing, for a recurring rule saved before its first
+     * occurrence; a paused rule may keep an archived account or category it already had.
+     */
+    @Test
+    void aCheckRecordsNothingAndRefusesWithThePersonalCodes(Scenario scenario) {
+        ledger.archiveAccount(transport);
+        NewTransaction bus = new NewTransaction.Expense(transport, checking, eur(100), DAY, "Bus");
+
+        assertThat(checkRefusal(bus, Set.of())).isEqualTo("category_archived");
+        assertThat(checkRefusal(new NewTransaction.Income(food, checking, eur(100), DAY, "Bus"), Set.of(food)))
+                .isEqualTo("category_kind_mismatch");
+        assertThat(checkRefusal(
+                        new NewTransaction.Expense(food, UUID.randomUUID(), eur(100), DAY, "Bus"), Set.of(transport)))
+                .isEqualTo("account_not_found");
+        scenario.stimulate(() -> transaction.executeWithoutResult(status -> {
+                    automated.check(ana, bus, Set.of(transport));
+                    automated.check(ana, new NewTransaction.Expense(food, checking, eur(1250), DAY, "Lunch"), Set.of());
+                }))
+                .andWaitAtMost(NOTHING_ARRIVES)
+                .andWaitForEventOfType(TransactionRecorded.class)
+                .notToArrive();
+        assertThat(entriesOf(ana)).isZero();
+        assertThatThrownBy(() -> automated.check(ana, bus, Set.of(transport)))
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    private String checkRefusal(NewTransaction refused, Set<UUID> mayBeArchived) {
+        try {
+            transaction.executeWithoutResult(status -> automated.check(ana, refused, mayBeArchived));
+        } catch (DomainException e) {
+            return e.code();
+        }
+        throw new AssertionError("Not refused: " + refused);
     }
 
     /** An opening balance is money the person already had: not a transaction. */
