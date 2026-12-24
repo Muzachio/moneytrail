@@ -9,7 +9,7 @@ import {
   ScanLine,
   ShieldCheck,
 } from 'lucide-react'
-import { type ReactNode, useId, useState } from 'react'
+import { type ChangeEvent, type ReactNode, useId, useState } from 'react'
 import {
   Controller,
   useForm,
@@ -227,6 +227,8 @@ function DialogSteps({
   // or scanned again after a failure, the API records it at most once (useMoneyMutation,
   // `idempotencyKey`).
   const [idempotencyKey] = useState(() => crypto.randomUUID())
+  // The type picked in the form, which starts as an expense each time it shows.
+  const [type, setType] = useState<TransactionType>('EXPENSE')
 
   const title =
     step.name === 'scan'
@@ -245,8 +247,10 @@ function DialogSteps({
     <>
       <DialogHeader className="min-h-14 flex-row items-center gap-2 px-6 pt-5 pr-14 pb-1">
         <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
-        {/* A receipt is one purchase, never repeated: not offered for a recurring transaction. */}
+        {/* A receipt is one purchase, never repeated: not offered for a recurring transaction. Nor
+            for an income: a credit note says itself that it is one, wherever it is scanned from. */}
         {step.name === 'form' &&
+          type === 'EXPENSE' &&
           editing === undefined &&
           editingRule === undefined &&
           repeat === undefined && (
@@ -289,6 +293,7 @@ function DialogSteps({
           rule={editingRule}
           repeat={repeat}
           idempotencyKey={idempotencyKey}
+          onTypeChange={setType}
           onSaved={onSaved}
           onRuleSaved={(rule) => {
             onClose()
@@ -557,6 +562,8 @@ type FormProps = {
   /** How often a new transaction repeats at first. */
   repeat: RecurringFrequency | undefined
   idempotencyKey: string
+  /** Gets the type picked, for the header to offer the scan only for an expense. */
+  onTypeChange: (type: TransactionType) => void
   onSaved: (saved: Transaction) => void
   /** Gets the rule saved, new or changed. */
   onRuleSaved: (saved: RecurringRule) => void
@@ -569,6 +576,7 @@ function TransactionForm({
   rule,
   repeat,
   idempotencyKey,
+  onTypeChange,
   onSaved,
   onRuleSaved,
   onClose,
@@ -625,6 +633,7 @@ function TransactionForm({
       accounts={accounts}
       categories={categories}
       idempotencyKey={idempotencyKey}
+      onTypeChange={onTypeChange}
       onSaved={onSaved}
       onRuleSaved={onRuleSaved}
       onClose={onClose}
@@ -771,6 +780,7 @@ function TransactionFields({
   accounts,
   categories,
   idempotencyKey,
+  onTypeChange,
   onSaved,
   onRuleSaved,
   onClose,
@@ -783,6 +793,7 @@ function TransactionFields({
   categories: Category[]
   /** One for as long as the dialog is open (DialogSteps). */
   idempotencyKey: string
+  onTypeChange: (type: TransactionType) => void
   onSaved: (saved: Transaction) => void
   onRuleSaved: (saved: RecurringRule) => void
   onClose: () => void
@@ -988,7 +999,11 @@ function TransactionFields({
                       type="radio"
                       value={option}
                       className="sr-only"
-                      {...form.register('type')}
+                      {...form.register('type', {
+                        // Shared by the three radios: which one it was comes from the event.
+                        onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                          onTypeChange(event.target.value as TransactionType),
+                      })}
                     />
                     {t(`transactions.types.${option}`)}
                   </label>

@@ -541,6 +541,29 @@ describe('Scanning a receipt in the new-transaction dialog', () => {
     ).toBeVisible()
   })
 
+  it('is offered for an expense only', async () => {
+    mockApi(octoberWithShop())
+    renderApp('/transactions')
+    await screen.findByText(/transactions in October/)
+    fireEvent.click(screen.getByRole('button', { name: 'New transaction' }))
+    const dialog = await screen.findByRole('dialog', {
+      name: 'New transaction',
+    })
+    const scan = () =>
+      within(dialog).queryByRole('button', { name: 'Scan receipt' })
+    const pick = (type: string) =>
+      fireEvent.click(within(dialog).getByRole('radio', { name: type }))
+    await within(dialog).findByRole('radio', { name: 'Food' })
+    expect(scan()).toBeVisible()
+
+    pick('Income')
+    expect(scan()).not.toBeInTheDocument()
+    pick('Transfer')
+    expect(scan()).not.toBeInTheDocument()
+    pick('Expense')
+    expect(scan()).toBeVisible()
+  })
+
   it('reads in Portuguese', async () => {
     await i18n.changeLanguage('pt-PT')
     mockApi(octoberWithShop())
