@@ -58,8 +58,8 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 - [x] Receipt QR parser, unit-tested against invented samples (tax IDs, dates and amounts) (#138)
 - [x] Receipts API: read a receipt, record it, merchant memory, duplicates (#139)
 - [x] Recurring rules + daily job at 03:00 UTC (ShedLock) (#141)
-- [ ] Email through Resend (#143)
-- [ ] Budgets + `TransactionRecorded` / `TransactionReversed` listener → email alerts at 80% / 100% (#144)
+- [x] Push notifications to a person's devices, instead of the email of ADR-0020 (ADR-0022) (#143)
+- [ ] Budgets + `TransactionRecorded` / `TransactionReversed` listener → alerts at 80% / 100% (#144)
 - [x] CSV export of transactions, moved from M4 (#146)
 - [ ] CSV import: upload, column mapping, duplicate detection, confirmed asynchronously, report (#147)
 - [ ] Automation UI: receipt scanning, recurring transactions, budgets and CSV import, on desktop

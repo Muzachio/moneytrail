@@ -87,3 +87,10 @@ moneytrail:
     # production api while the worker group has no machine (backend/fly.toml). The migrate run never
     # does: it must exit once the migrations are applied.
     enabled: false
+  # Notifications on people's devices (ADR-0022). Off by default, so a notification sent locally or in
+  # a test is only a line in the log. To send real ones from a local app, set enabled and keys in
+  # backend/.env (.env.example).
+  push:
+    enabled: false
+    # Every message tells the push service where to find who sends it. Not an email: this is public.
+    contact: https://github.com/Muzachio/moneytrail

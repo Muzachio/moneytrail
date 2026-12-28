@@ -11,7 +11,7 @@ This document describes the target design across all milestones. Features ship i
 [roadmap](roadmap.md) order: a person's income and expenses first, then groups, then the
 automation of M3 (receipt QR scanning, recurring transactions, budgets with alerts and CSV
 imports, [ADR-0018](adr/0018-automated-transactions.md) to
-[ADR-0021](adr/0021-csv-imports.md)).
+[ADR-0022](adr/0022-push-notifications.md)).
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,8 @@ flowchart LR
     W[Spring Boot app<br/>profile: worker] -->|JDBC| DB
     API -->|events in same tx<br/>Modulith outbox| DB
     API -->|OAuth2 / OIDC| G[Google Sign-In]
-    API -->|budget alert emails| M[Resend]
+    API -->|encrypted notifications| P[Push services<br/>Google · Apple · Mozilla · Microsoft]
+    P -->|notification| U
     W -->|daily rates| ECB[ECB FX rates]
     API & W -->|OTLP| O[Grafana Cloud<br/>traces · metrics · logs]
 ```
@@ -76,7 +77,7 @@ worker by giving it a machine and then turning the setting off in the `api`.
 | UI | Tailwind CSS + shadcn/ui, Recharts for charts (in a chunk of its own, loaded only where a chart shows). Every chart has a table with the same numbers |
 | Layout | Below Tailwind's `sm` (40rem) the phone layout: bottom tabs with the new-transaction button in the centre, and shorter pages where the design canvas has them |
 | Forms | React Hook Form + Zod |
-| Mobile | PWA (`vite-plugin-pwa`), installable from inside the app (the browser's install dialog, or the "Add to Home Screen" steps on an iPhone). The service worker precaches only the app shell the build produced and has no runtime caching, so API responses (financial data) always come from the network. A new deploy is offered with an Update bar, never forced with a reload, and starts by itself the next time the app opens. Icons are made from `public/favicon.svg` (`npm run generate:icons`) and committed. QR scanning with the browser's `BarcodeDetector`, falling back to `@zxing/browser` (pinned to an exact version) where there is none, imported only there from a chunk of its own; camera frames and picked photos are read on the device, and only the code's text, without fields B and C, is sent |
+| Mobile | PWA (`vite-plugin-pwa`), installable from inside the app (the browser's install dialog, or the "Add to Home Screen" steps on an iPhone). The service worker precaches only the app shell the build produced and has no runtime caching, so API responses (financial data) always come from the network. A new deploy is offered with an Update bar, never forced with a reload, and starts by itself the next time the app opens. The service worker also shows the push notifications (`public/push-sw.js`), with the app closed too. Icons are made from `public/favicon.svg` (`npm run generate:icons`) and committed. QR scanning with the browser's `BarcodeDetector`, falling back to `@zxing/browser` (pinned to an exact version) where there is none, imported only there from a chunk of its own; camera frames and picked photos are read on the device, and only the code's text, without fields B and C, is sent |
 | i18n | Portuguese and English from day one (`i18next`). Follows the browser until the person picks a language, which is remembered |
 | Money display | `Intl.NumberFormat` from `amountMinor` + currency, never floating-point maths. Shares of an amount ("85% of income") are whole percentages worked out with `BigInt`, rounded half up |
 | Money input | Typed text (`12,50` or `12.50`) read as integer minor units, never `parseFloat`. More decimals than the currency has are refused |
@@ -94,7 +95,8 @@ io.github.muzachio.moneytrail
 ├── activity/    # each group's feed, from the events of groups (ADR-0014)
 ├── invoices/    # receipts from the fiscal QR code, merchant memory (ADR-0019)
 ├── recurring/   # recurring rules and the daily job that records them (ADR-0018)
-├── budgets/     # monthly limits per expense category and their email alerts (ADR-0020)
+├── budgets/     # monthly limits per expense category and their alerts (ADR-0020)
+├── notifications/  # push notifications to the devices each person turned them on for (ADR-0022)
 ├── imports/     # CSV statement import (ADR-0021)
 ├── reports/     # read-side queries (spend by category, trends)
 ├── identity/    # users, Google login, sessions
@@ -383,7 +385,8 @@ A budget's spending is the same sum as the spending report's, for one category a
 ### Automation
 
 M3 adds four modules that record or watch personal transactions. Each keeps its own tables and
-records through `personal` (above), never through `LedgerService`.
+records through `personal` (above), never through `LedgerService`. A fifth, `notifications`, sends
+what a person must know at once to their devices.
 
 **Receipts** (`invoices`, [ADR-0019](adr/0019-receipts-from-the-fiscal-qr-code.md)). The browser
 reads a receipt's fiscal QR code, removes the buyer's tax ID and country (fields B and C) and sends
@@ -419,10 +422,20 @@ changed it since the refusal.
 **Budgets** (`budgets`, [ADR-0020](adr/0020-budgets-and-alerts.md)). A budget is a monthly limit
 for one expense category from a month on, kept as one row per change, so earlier months keep the
 limit they had. An outbox listener on `TransactionRecorded` and `TransactionReversed` reads the
-category's spending in the month again and, at 80% and 100% of the limit, sends one email per
-budget, month and threshold through Resend, with an idempotency key; `budget_alerts` records each
-one, so a repeated or late event sends nothing. Only the month in progress alerts. The email names
-the category, the month and the threshold, never an amount, and the person can turn emails off.
+category's spending in the month again and, at 80% and 100% of the limit, asks `notifications` for
+one alert per budget, month and threshold; `budget_alerts` records each one, so a repeated or late
+event sends nothing. Only the month in progress alerts. The alert names the category, the month and
+the threshold, never an amount.
+
+**Notifications** (`notifications`, [ADR-0022](adr/0022-push-notifications.md)). A person turns
+notifications on for the device in their hand: the app sends the address and the keys its browser
+gives for that device, kept in `push_subscriptions`. Another module asks for a notification in its
+own transaction, with the text in both languages. `notifications` then publishes one event per
+device, and its own listener sends each one after the commit to the push service of the browser's
+maker (Web Push), encrypted for the device (RFC 8291) and signed with the app's key pair (RFC 8292),
+with Java's own HTTP client and cryptography. A send that fails is retried alone, within the hour and
+for a day at most, and a device its push service no longer knows is deleted. The listener runs
+outside a transaction, so a slow push service holds no database connection.
 
 **Imports** (`imports`, [ADR-0021](adr/0021-csv-imports.md)). A CSV file of up to 1 MB and 5,000
 rows goes into one account and is read in the upload request: encoding, separator, header, date
@@ -519,7 +532,9 @@ budgets          (user_id, category_id fk accounts, from_month date, limit_minor
                   pk(user_id, category_id, from_month))  -- one row per change; null: removed
 budget_alerts    (user_id, category_id, month date, threshold smallint check in (80, 100),
                   created_at, pk(user_id, category_id, month, threshold))
-budget_alert_settings (user_id pk, emails_enabled, language)
+
+push_subscriptions (id uuid pk, user_id fk users, endpoint text unique, p256dh, auth,
+                  language check in ('en','pt-PT'), created_at)  -- notifications': one per device
 
 imports          (id uuid pk, user_id, account_id fk accounts, state, content bytea null
                   (deleted once imported or discarded, or after 7 days), mapping jsonb,
@@ -588,7 +603,9 @@ POST             /v1/invoices           (records the receipt and its transaction
 GET              /v1/invoices/{id}
 GET|POST         /v1/recurring-rules    GET|PATCH /v1/recurring-rules/{id}   (edit, pause, resume, end)
 GET              /v1/budgets?month=     PUT|DELETE /v1/budgets/{categoryId}   (from this month on)
-GET|PUT          /v1/budget-alerts      (emails on or off)
+GET              /v1/notifications/key  (the app's public key, which a browser subscribes with)
+POST             /v1/notifications/devices   (this device on, or updated)
+DELETE           /v1/notifications/devices/{id}
 POST             /v1/imports?accountId= (the CSV file as the body, read at once)
 GET|DELETE       /v1/imports/{id}       PUT /v1/imports/{id}/mapping
 POST             /v1/imports/{id}/confirm   (→ 202, recorded by an outbox listener)
@@ -655,12 +672,13 @@ edited or reversed) into a row of `activity_items`, which keeps what the feed sh
 then. `groups` knows nothing of it. The second is the mirror of a group in a member's ledger
 (ADR-0015): `personal` turns the same events into entries of each member's ledger who turned it on,
 keeping one row per group entry and member so a duplicate or late delivery records nothing twice.
-M3 adds two more. `budgets` listens to `personal`'s `TransactionRecorded` and `TransactionReversed`
-and sends each budget alert once, keeping a row per budget, month and threshold
-([ADR-0020](adr/0020-budgets-and-alerts.md)); it sends the email while its transaction is open, so a
-failed send is retried with the publication. `imports` listens to its own confirmation and records
-a statement's rows in one transaction, doing nothing for an import that is no longer waiting
-([ADR-0021](adr/0021-csv-imports.md)).
+M3 adds three more. `budgets` listens to `personal`'s `TransactionRecorded` and `TransactionReversed`
+and asks for each budget alert once, keeping a row per budget, month and threshold
+([ADR-0020](adr/0020-budgets-and-alerts.md)). `notifications` listens to its own event, one per
+device, and sends it, so a device that fails is retried without the others, and one that is sent
+twice shows once ([ADR-0022](adr/0022-push-notifications.md)). `imports` listens to its own
+confirmation and records a statement's rows in one transaction, doing nothing for an import that is
+no longer waiting ([ADR-0021](adr/0021-csv-imports.md)).
 
 ### Scheduled work
 
@@ -709,14 +727,18 @@ the first transaction and then does nothing instead of failing the sign-in.
   ([ADR-0019](adr/0019-receipts-from-the-fiscal-qr-code.md)).
 - A bank statement's file is deleted once it is imported or discarded, and after 7 days at most;
   only a hash of each imported row stays ([ADR-0021](adr/0021-csv-imports.md)).
-- Budget alert emails never show an amount, have open and click tracking off, and can be turned
-  off ([ADR-0020](adr/0020-budgets-and-alerts.md)).
+- A notification appears on a locked screen, so it never shows an amount, and it is encrypted for its
+  device, so the push service that carries it cannot read it. The server sends to the address a
+  browser gave, so it takes only HTTPS addresses of the push services of Google, Apple, Mozilla and
+  Microsoft and follows no redirect: any other could make it call its own network (SSRF)
+  ([ADR-0022](adr/0022-push-notifications.md)).
 - Rate limiting per user and IP (Bucket4j, in memory, one instance).
 - Supply chain: Renovate, OWASP dependency-check or Trivy image scan in CI, non-root image.
 
 ## Observability
 - JSON logs (Spring Boot structured logging, ECS format) with `traceId` and `userId`.
-  No amounts or personal data in logs: no email addresses, email content or QR text either.
+  No amounts or personal data in logs: no email addresses, QR text, device addresses or
+  notification texts either.
 - Micrometer Observation → OpenTelemetry traces: HTTP, JDBC, event listeners, scheduled jobs.
 - Metrics: RED per endpoint, listener and job durations and failures, incomplete event
   publications, ledger invariant check result.

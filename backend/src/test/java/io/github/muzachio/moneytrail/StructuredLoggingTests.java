@@ -2,6 +2,7 @@ package io.github.muzachio.moneytrail;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.muzachio.moneytrail.notifications.internal.RfcExample;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
 import org.flywaydb.core.Flyway;
@@ -30,6 +31,7 @@ import org.springframework.test.context.TestPropertySource;
             "GOOGLE_CLIENT_SECRET=test-client-secret",
             "MONEYTRAIL_APP_URL=https://app.example.com",
             "MONEYTRAIL_COOKIE_DOMAIN=example.com",
+            "MONEYTRAIL_PUSH_KEYS=" + RfcExample.SENDER_PAIR,
             // Port 9 (discard): nothing listens, so the exporters fail fast and harmlessly.
             "GRAFANA_OTLP_ENDPOINT=http://127.0.0.1:9/otlp",
             "GRAFANA_OTLP_AUTHORIZATION=Basic dGVzdDp0ZXN0"

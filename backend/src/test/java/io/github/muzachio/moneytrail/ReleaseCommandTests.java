@@ -3,6 +3,7 @@ package io.github.muzachio.moneytrail;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import io.github.muzachio.moneytrail.notifications.internal.RfcExample;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetAddress;
@@ -20,8 +21,10 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.flywaydb.core.Flyway;
@@ -52,6 +55,9 @@ class ReleaseCommandTests {
     // The processes' working directory. Not backend/, where the app would read the local .env.
     @TempDir
     private Path workDir;
+
+    /** Secrets a test leaves out of the processes' environment. */
+    private final Set<String> notStored = new HashSet<>();
 
     @Test
     void releaseCommandMigratesAndExitsThenTheApiStarts() throws Exception {
@@ -104,6 +110,21 @@ class ReleaseCommandTests {
                 .containsExactly("9999");
     }
 
+    /**
+     * The key pair of the notifications has no default (application-prod.yml): forgotten, it stops the
+     * deploy here, with the version before still serving, instead of failing every alert later.
+     */
+    @Test
+    void releaseCommandFailsWithoutTheKeysOfTheNotifications() throws Exception {
+        String database = createDatabase("no_push_keys");
+        notStored.add("MONEYTRAIL_PUSH_KEYS");
+
+        Run release = run(database, FlyToml.arguments("release_command"));
+
+        assertThat(release.exitCode()).as(release::output).isNotZero();
+        assertThat(release.output()).contains("MONEYTRAIL_PUSH_KEYS");
+    }
+
     @Test
     void apiRefusesToStartBeforeTheReleaseCommand() throws Exception {
         String database = createDatabase("unmigrated");
@@ -152,9 +173,11 @@ class ReleaseCommandTests {
         env.put("GOOGLE_CLIENT_SECRET", "test-client-secret");
         env.put("MONEYTRAIL_APP_URL", "https://app.example.com");
         env.put("MONEYTRAIL_COOKIE_DOMAIN", "example.com");
+        env.put("MONEYTRAIL_PUSH_KEYS", RfcExample.SENDER_PAIR);
         // Port 9 (discard): nothing listens, so the exporters fail fast and harmlessly.
         env.put("GRAFANA_OTLP_ENDPOINT", "http://127.0.0.1:9/otlp");
         env.put("GRAFANA_OTLP_AUTHORIZATION", "Basic dGVzdDp0ZXN0");
+        env.keySet().removeAll(notStored);
         return new App(builder.start(), log);
     }
 

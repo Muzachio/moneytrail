@@ -82,6 +82,12 @@
       "title": "Pedir uma cópia ou apagar os dados",
       "ask": "Para receberes uma cópia dos teus dados, ou para os apagares, pede diretamente a quem mantém a app. Por agora é feito à mão; está previsto poderes fazê-lo tu na app a partir da versão 0.4."
     },
+    "notifications": {
+      "title": "Notificações",
+      "kept": "As notificações estão desligadas até as ligares num telemóvel ou computador. A partir daí, o MoneyTrail guarda o endereço que o browser desse dispositivo lhe dá, as chaves que cifram cada notificação e o idioma que a app tem lá. Ao desligá-las, tudo isso é apagado.",
+      "delivery": "Quem as entrega é a empresa que faz o browser (Google, Apple, Mozilla ou Microsoft). Sabe que o MoneyTrail enviou uma notificação ao teu dispositivo, e quando, mas não a consegue ler: só o teu dispositivo consegue.",
+      "content": "Um alerta de orçamento diz a categoria, o mês e a percentagem gasta, nunca um valor, porque pode aparecer com o ecrã bloqueado."
+    },
     "receipts": {
       "title": "Faturas que lês",
       "kept": "Do código QR de uma fatura, o MoneyTrail guarda o NIF da loja, o tipo, o número e o código único (ATCUD) do documento, a data, o IVA e o total, com o movimento que registas. Nada mais do código fica guardado, nem o texto do código.",

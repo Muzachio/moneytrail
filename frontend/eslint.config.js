@@ -24,6 +24,14 @@ export default defineConfig([
     },
   },
   {
+    // Runs in the browser's service worker as it is, so nothing else checks it.
+    files: ['public/push-sw.js'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      globals: globals.serviceworker,
+    },
+  },
+  {
     // shadcn/ui components export their variant helpers next to the component, by design.
     files: ['src/components/ui/**/*.tsx'],
     rules: {

@@ -68,6 +68,10 @@ tags:
     description: |
       Bank statements in CSV, read into one account and reviewed before anything is recorded
       (docs/adr/0021-csv-imports.md).
+  - name: notifications
+    description: |
+      The phones and computers the signed-in user turned notifications on for, such as the alerts of
+      their budgets (docs/adr/0022-push-notifications.md).
 security:
   - sessionCookie: []
 paths:
@@ -1918,6 +1922,76 @@ paths:
           $ref: '#/components/responses/ImportNotFound'
         '422':
           $ref: '#/components/responses/ImportMappingRefused'
+  /v1/notifications/key:
+    get:
+      operationId: getNotificationKey
+      tags: [notifications]
+      summary: Get the key a browser asks for notifications with
+      description: |
+        The public half of the app's own key pair (VAPID, RFC 8292), which a browser takes as
+        `applicationServerKey` in `pushManager.subscribe()`: from then on, only messages signed with
+        the private half reach the device. It changes only if the app's key pair does, and then every
+        device must subscribe again.
+      responses:
+        '200':
+          description: The app's public key.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationKey'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /v1/notifications/devices:
+    post:
+      operationId: registerNotificationDevice
+      tags: [notifications]
+      summary: Turn notifications on for this device
+      description: |
+        Keeps where to send this device's notifications: what the browser's `PushSubscription` says,
+        and the language the app has there. Every notification for the user then goes to each of their
+        devices, encrypted for it.
+
+        Sending the same `endpoint` again updates the device and answers with the same id, so the app
+        may do it every time it opens, and it takes no `Idempotency-Key`. An `endpoint` belongs to one
+        browser on one device: if someone else had turned notifications on there, the device is the
+        signed-in user's from now on and the other person's notifications stop reaching it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewNotificationDevice'
+      responses:
+        '200':
+          description: Notifications are on for the device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationDevice'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '422':
+          $ref: '#/components/responses/PushServiceNotSupported'
+  /v1/notifications/devices/{id}:
+    parameters:
+      - $ref: '#/components/parameters/NotificationDeviceId'
+    delete:
+      operationId: removeNotificationDevice
+      tags: [notifications]
+      summary: Turn notifications off for a device
+      description: |
+        Deletes everything kept about the device, so nothing more is sent to it. A device whose
+        browser gave up its subscription is deleted too, without this request, the next time something
+        is sent to it.
+      responses:
+        '204':
+          description: Notifications are off for the device.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotificationDeviceNotFound'
 components:
   securitySchemes:
     sessionCookie:
@@ -2003,6 +2077,14 @@ components:
       name: id
       in: path
       required: true
+      schema:
+        type: string
+        format: uuid
+    NotificationDeviceId:
+      name: id
+      in: path
+      required: true
+      description: The device's id, which turning notifications on for it answered.
       schema:
         type: string
         format: uuid
@@ -2624,6 +2706,33 @@ components:
             status: 404
             detail: There is no import with this id.
             code: import_not_found
+    PushServiceNotSupported:
+      description: |
+        `push_service_not_supported`: the `endpoint` is not an HTTPS address of the push service of
+        Google, Apple, Mozilla or Microsoft, which are the ones browsers use. The app sends requests to
+        the address it is given, so it accepts no other.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: Notifications go only through the push services of Google, Apple, Mozilla and Microsoft.
+            code: push_service_not_supported
+    NotificationDeviceNotFound:
+      description: |
+        The user has no device with this id. Another user's device answers the same, so whether it
+        exists is not revealed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Not Found
+            status: 404
+            detail: There is no device with this id.
+            code: notification_device_not_found
   schemas:
     Health:
       type: object
@@ -4811,6 +4920,51 @@ components:
         createdAt:
           type: string
           format: date-time
+    NotificationKey:
+      type: object
+      required: [publicKey]
+      properties:
+        publicKey:
+          type: string
+          description: An uncompressed P-256 point in base64url, as `applicationServerKey` takes it.
+          example: BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8
+    NewNotificationDevice:
+      type: object
+      required: [endpoint, keys, language]
+      description: |
+        The browser's `PushSubscription` as its `toJSON()` gives it, with the app's language.
+      properties:
+        endpoint:
+          type: string
+          minLength: 1
+          maxLength: 2048
+          description: |
+            Where the browser's push service takes messages for this device. It identifies the device,
+            so it is never part of a URL here, nor of a log line.
+        keys:
+          $ref: '#/components/schemas/NotificationDeviceKeys'
+        language:
+          $ref: '#/components/schemas/Language'
+    NotificationDeviceKeys:
+      type: object
+      required: [p256dh, auth]
+      description: What a message for the device is encrypted with (RFC 8291), in base64url.
+      properties:
+        p256dh:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{87}$'
+          description: The device's public key, an uncompressed P-256 point.
+        auth:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{22}$'
+          description: The secret the device shares with the app, 16 bytes.
+    NotificationDevice:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+          format: uuid
     Problem:
       type: object
       description: RFC 9457 problem details, plus a stable `code` that clients can rely on.

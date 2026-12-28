@@ -147,6 +147,33 @@ setting on in `application-worker.yml`), then remove `--moneytrail.jobs.enabled=
 `api` command in `backend/fly.toml`. In between both processes have it on, and ShedLock keeps each
 run of a job to one of them.
 
+## Notifications
+
+Budget alerts reach people's phones and computers as push notifications
+([ADR-0022](adr/0022-push-notifications.md)). The app signs each one with a key pair of its own, the
+Fly secret `MONEYTRAIL_PUSH_KEYS`: when someone turns notifications on, their browser is given the
+public key, and from then on its push service takes only messages signed with the private one.
+
+One command makes the pair and stores it, from the repository's root, with Java 25 and after
+`flyctl auth login`:
+
+```
+java backend/tools/PushKeys.java | flyctl secrets import --app moneytrail-api --stage
+```
+
+The pair goes from one program to the other, so it is never shown, typed or left in a shell history.
+`--stage` stores it without restarting the app; the next deploy uses it. `flyctl secrets list --app
+moneytrail-api` then lists the name, never the value.
+
+- **It must exist before the first deploy that needs it.** The setting has no default: without it,
+  or with a value that is not a pair, the release command fails with `MONEYTRAIL_PUSH_KEYS` or
+  `moneytrail.push.keys` in its log, and the deploy stops there, with the running version still
+  serving. With a default, the deploy would pass and every alert would fail later.
+- **Run it once.** With a new pair, no device gets notifications until the app is opened on it
+  again. Make another only if the private key may have leaked.
+- **Locally nothing is sent:** a notification is only a line in the log. `backend/.env.example` says
+  how to send real ones, with a pair of your own.
+
 ## One-time setup
 
 Done once, in this order, before the first deploy.
@@ -179,6 +206,7 @@ Secrets, in the dashboard (**moneytrail-api → Secrets**), so the values never 
 | `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | the Neon user and password |
 | `GRAFANA_OTLP_AUTHORIZATION` | `Basic <…>`: Grafana Cloud → OpenTelemetry → *View connection details* → generate a token; take the `OTEL_EXPORTER_OTLP_HEADERS` value after `Authorization=`, with `%20` turned into a space |
 | `MONEYTRAIL_INVITED_EMAILS` | the emails of the Google accounts that may sign in, separated by commas ([Who can sign in](#who-can-sign-in)) |
+| `MONEYTRAIL_PUSH_KEYS` | the app's key pair for notifications, stored by a command instead ([Notifications](#notifications)) |
 
 The release command migrates with the same `SPRING_DATASOURCE_*` secrets, so the database
 credentials live only here.
