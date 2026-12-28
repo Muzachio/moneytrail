@@ -1817,8 +1817,8 @@ paths:
       summary: Upload a bank statement into an account
       description: |
         Reads a CSV file of up to 1 MB and 5,000 rows into one of the user's accounts and keeps it
-        until it is discarded, or deleted by the daily job at 03:00 UTC once it is 7 days old. Nothing
-        is recorded.
+        until it is recorded or discarded, or deleted by the daily job at 03:00 UTC once it is 7 days
+        old. Nothing is recorded until `POST /v1/imports/{id}/confirm`.
 
         The body is the file itself, byte for byte: its name is never sent, since it often holds the
         account holder's. The encoding (UTF-8, else Windows-1252), the separator (`;`, `,` or a tab)
@@ -1865,8 +1865,9 @@ paths:
       tags: [imports]
       summary: Get an import
       description: |
-        The file as it is read now. Each row's state and suggested category are worked out on every
-        call, so they follow what the user records or archives in the meantime.
+        While it waits, the file as it is read now. Each row's state and suggested category are worked out
+        on every call, so they follow what the user records or archives in the meantime. Once
+        confirmed, only how the recording goes, which is cheap to ask again and again.
       responses:
         '200':
           description: The import.
@@ -1882,7 +1883,9 @@ paths:
       operationId: discardImport
       tags: [imports]
       summary: Discard an import and delete its file
-      description: Nothing of the file stays. The columns' mapping is still remembered for the account.
+      description: |
+        Nothing of the file stays. The columns' mapping is still remembered for the account. A confirmed
+        import cannot be discarded, unless recording it failed.
       responses:
         '204':
           description: The import and its file are deleted.
@@ -1890,6 +1893,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/ImportNotFound'
+        '409':
+          $ref: '#/components/responses/ImportAlreadyConfirmed'
   /v1/imports/{id}/mapping:
     parameters:
       - $ref: '#/components/parameters/ImportId'
@@ -1920,8 +1925,53 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '404':
           $ref: '#/components/responses/ImportNotFound'
+        '409':
+          $ref: '#/components/responses/ImportAlreadyConfirmed'
         '422':
           $ref: '#/components/responses/ImportMappingRefused'
+  /v1/imports/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/ImportId'
+    post:
+      operationId: confirmImport
+      tags: [imports]
+      summary: Record the chosen rows of an import
+      description: |
+        Stores what each chosen row becomes and answers at once; the rows are recorded right after, all
+        in one go or none. `GET /v1/imports/{id}` says when it is done: `RECORDED` with the `report`, or
+        `FAILED` with the row that was refused, to be fixed and confirmed again.
+
+        A row that is not listed is left out. A listed one that an earlier import recorded in this
+        account is skipped, not recorded twice. The file is deleted once the rows are recorded; a hash
+        of each recorded row stays, to spot it in a later file.
+
+        It moves money, so it takes an `Idempotency-Key`. An import is confirmed once: a second
+        confirmation with another key is a `409`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportConfirmation'
+      responses:
+        '202':
+          description: The import, `RECORDING`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatementImport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ImportNotFound'
+        '409':
+          $ref: '#/components/responses/ImportAlreadyConfirmed'
+        '422':
+          $ref: '#/components/responses/ImportConfirmationRefused'
   /v1/notifications/key:
     get:
       operationId: getNotificationKey
@@ -2693,6 +2743,38 @@ components:
             status: 422
             detail: The file has 6 columns, numbered from 0, so there is no column 6.
             code: import_column_not_found
+    ImportAlreadyConfirmed:
+      description: |
+        `import_already_confirmed`: its rows are being recorded, or were, so it can no longer be mapped,
+        confirmed or discarded. With an `Idempotency-Key`, also `idempotency_key_in_use`: see
+        `IdempotencyKeyInUse`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Conflict
+            status: 409
+            detail: This import was already confirmed.
+            code: import_already_confirmed
+    ImportConfirmationRefused:
+      description: |
+        Nothing was confirmed. `code` says why:
+
+        - `import_not_mapped`: nothing says yet what the columns hold.
+        - `import_row_not_found`: no row starts on a line, or it is `UNREADABLE`.
+        - `account_not_found`, `account_archived`, `account_from_group`, `category_not_found`,
+          `category_kind_mismatch`, `category_archived`, `idempotency_key_reused`: see
+          `TransactionRefused`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: The file has no row on line 3 that can be recorded.
+            code: import_row_not_found
     ImportNotFound:
       description: |
         The user has no import with this id: it was discarded or deleted, or never existed. Another
@@ -4877,10 +4959,89 @@ components:
         originKind:
           $ref: '#/components/schemas/TransactionOriginKind'
           description: Absent when the user added it by hand.
+    ImportChoice:
+      type: object
+      required: [line]
+      description: |
+        What a row is recorded as: an expense (money out) or an income (money in) with `categoryId`, or a
+        transfer to or from the user's account `transferAccountId`. One of the two, or `400`.
+      properties:
+        line:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The row's `line`. Each row is listed once.
+          example: 2
+        categoryId:
+          type: string
+          format: uuid
+          description: An active category of the row's `type`.
+        transferAccountId:
+          type: string
+          format: uuid
+          description: |
+            Where the money went, or where it came from: another of the user's accounts, neither
+            archived nor a group's.
+    ImportConfirmation:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          description: The rows to record. The others are left out.
+          items:
+            $ref: '#/components/schemas/ImportChoice'
+    ImportStatus:
+      type: string
+      enum: [WAITING, RECORDING, RECORDED, FAILED]
+      description: |
+        - `WAITING`: for the user to map the columns, choose the rows and confirm.
+        - `RECORDING`: confirmed; its rows are being recorded, which takes seconds.
+        - `RECORDED`: done, and the file is deleted. `report` says what became of the rows.
+        - `FAILED`: `failure` says which row was refused, so none was recorded. The import can be
+          mapped, confirmed or discarded as one that is `WAITING`.
+    ImportReport:
+      type: object
+      required: [recorded, importedBefore, leftOut, unreadable]
+      description: What became of the file's rows. The four add up to all of them.
+      properties:
+        recorded:
+          type: integer
+          format: int32
+          description: Recorded as transactions.
+        importedBefore:
+          type: integer
+          format: int32
+          description: Skipped, because an earlier import recorded them in this account.
+        leftOut:
+          type: integer
+          format: int32
+          description: Not chosen by the user.
+        unreadable:
+          type: integer
+          format: int32
+          description: Refused, because the row could not be read.
+    ImportFailure:
+      type: object
+      required: [line, code]
+      description: The row that was refused after the import was confirmed.
+      properties:
+        line:
+          type: integer
+          format: int32
+          description: The row's `line`.
+        code:
+          type: string
+          description: |
+            Why, as in `TransactionRefused`: usually `category_archived` or `account_archived`, archived
+            after the import was confirmed.
+          example: category_archived
     StatementImport:
       type: object
-      required: [id, accountId, encoding, separator, columns, rowCount, firstRows, createdAt]
-      description: A bank statement uploaded into an account and not recorded.
+      required: [id, accountId, status, createdAt]
+      description: A bank statement uploaded into an account.
       properties:
         id:
           type: string
@@ -4888,6 +5049,36 @@ components:
         accountId:
           type: string
           format: uuid
+        status:
+          $ref: '#/components/schemas/ImportStatus'
+        file:
+          $ref: '#/components/schemas/ImportedFile'
+        mapping:
+          $ref: '#/components/schemas/ImportMapping'
+        rows:
+          type: array
+          description: |
+            Every row, in the file's order, while the import is `WAITING` or `FAILED`. Absent until the
+            columns are mapped.
+          items:
+            $ref: '#/components/schemas/ImportRow'
+        choices:
+          type: array
+          description: What the user had confirmed, when that `FAILED`, to start again from there.
+          items:
+            $ref: '#/components/schemas/ImportChoice'
+        failure:
+          $ref: '#/components/schemas/ImportFailure'
+        report:
+          $ref: '#/components/schemas/ImportReport'
+        createdAt:
+          type: string
+          format: date-time
+    ImportedFile:
+      type: object
+      required: [encoding, separator, columns, rowCount, firstRows]
+      description: The file as it is read, while the import is `WAITING` or `FAILED`.
+      properties:
         encoding:
           $ref: '#/components/schemas/ImportEncoding'
         separator:
@@ -4910,16 +5101,6 @@ components:
             type: array
             items:
               type: string
-        mapping:
-          $ref: '#/components/schemas/ImportMapping'
-        rows:
-          type: array
-          description: Every row, in the file's order. Absent until the columns are mapped.
-          items:
-            $ref: '#/components/schemas/ImportRow'
-        createdAt:
-          type: string
-          format: date-time
     NotificationKey:
       type: object
       required: [publicKey]

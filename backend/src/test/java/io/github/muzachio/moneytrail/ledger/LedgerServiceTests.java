@@ -12,7 +12,9 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.Currency;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -119,6 +121,72 @@ class LedgerServiceTests extends PostgresIntegrationTest {
                         .query(Long.class)
                         .single())
                 .isZero();
+    }
+
+    /** Sent in batches, they read back as entries posted one by one do. */
+    @Test
+    void postsSeveralEntriesInOrder() {
+        Account food = ledger.openAccount(new NewAccount(personal.id(), AccountKind.EXPENSE, null, "Food", EUR));
+        Account checking = ledger.openAccount(new NewAccount(personal.id(), AccountKind.ASSET, null, "Checking", EUR));
+        List<NewJournalEntry> lunches = IntStream.rangeClosed(1, 1_200)
+                .mapToObj(minor -> lunch(minor, food, checking))
+                .toList();
+
+        List<JournalEntry> posted = ledger.postAll(lunches);
+
+        assertThat(posted)
+                .extracting(JournalEntry::postings)
+                .containsExactlyElementsOf(
+                        lunches.stream().map(NewJournalEntry::postings).toList());
+        assertThat(posted).extracting(entry -> entry.id().toString()).isSorted().doesNotHaveDuplicates();
+        for (JournalEntry entry : List.of(posted.getFirst(), posted.get(700), posted.getLast())) {
+            assertThat(ledger.findEntry(entry.id())).contains(entry);
+        }
+        assertThat(ledger.balance(food.id())).isEqualTo(new Money(1_200 * 1_201 / 2, EUR));
+        assertThat(ledger.balance(checking.id())).isEqualTo(new Money(-1_200 * 1_201 / 2, EUR));
+        assertThat(ledger.postAll(List.of())).isEmpty();
+    }
+
+    @Test
+    void postsNoneOfSeveralEntriesWhenOneBreaksARule() {
+        Account food = ledger.openAccount(new NewAccount(personal.id(), AccountKind.EXPENSE, null, "Food", EUR));
+        Account checking = ledger.openAccount(new NewAccount(personal.id(), AccountKind.ASSET, null, "Checking", EUR));
+        Ledger someoneElses = ledger.openLedger(LedgerOwner.user(LedgerTestUsers.create(jdbc)));
+        Account theirs =
+                ledger.openAccount(new NewAccount(someoneElses.id(), AccountKind.ASSET, null, "Checking", EUR));
+        NewJournalEntry unbalanced = new NewJournalEntry(
+                personal.id(),
+                LocalDate.of(2026, 11, 8),
+                "Lunch",
+                userId,
+                List.of(
+                        new Posting(food.id(), new Money(1250, EUR)),
+                        new Posting(checking.id(), new Money(-1249, EUR))));
+
+        Map.of(unbalanced, "unbalanced_entry", lunch(1250, food, theirs), "account_not_in_ledger")
+                .forEach((broken, code) -> assertThatThrownBy(
+                                () -> ledger.postAll(List.of(lunch(1, food, checking), broken)))
+                        .isInstanceOfSatisfying(
+                                DomainException.class,
+                                exception -> assertThat(exception.code()).isEqualTo(code)));
+
+        assertThat(jdbc.sql("SELECT count(*) FROM journal_entries WHERE ledger_id = :ledger")
+                        .param("ledger", personal.id())
+                        .query(Long.class)
+                        .single())
+                .isZero();
+        assertThat(ledger.balance(food.id())).isEqualTo(Money.zero(EUR));
+    }
+
+    private NewJournalEntry lunch(long minor, Account category, Account account) {
+        return new NewJournalEntry(
+                personal.id(),
+                LocalDate.of(2026, 11, 8),
+                "Lunch " + minor,
+                userId,
+                List.of(
+                        new Posting(category.id(), new Money(minor, EUR)),
+                        new Posting(account.id(), new Money(-minor, EUR))));
     }
 
     @Test

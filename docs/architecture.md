@@ -447,10 +447,16 @@ every request reads the rows again and compares them with the account as it is t
 imported before (a SHA-256 of the row, never the row) is skipped, and one that looks like a transaction
 already there (same amount, at most 3 days apart, through `personal`'s public API) waits for the
 person; the transactions that other rows of the same file became are not compared, or a daily coffee
-would always look recorded. Confirming
-publishes an event; its listener records every chosen row through `personal` in one transaction, all
-or nothing, and leaves a report. The file is deleted when the import is confirmed or discarded, and
-after 7 days at most.
+would always look recorded.
+
+Confirming runs `personal`'s checks, stores what each chosen row becomes and publishes an event with
+the import's id alone. Its listener records every chosen row through `personal` in one transaction, all
+or nothing: `LedgerService.postAll` locks the balances of every account and category the rows touch at
+the start, in ascending id order, and writes the entries in batches, so 5,000 rows take seconds. In that
+transaction the file is deleted, and the report, a hash of each recorded row and the category chosen for
+each description stay. A row that `personal` refuses, because something was archived in between, leaves
+the import failed with its line and code, to be confirmed again. A file that is never recorded is deleted
+when it is discarded, and after 7 days at most.
 
 ### Guarantees and how they are enforced
 
@@ -536,10 +542,10 @@ budget_alerts    (user_id, category_id, month date, threshold smallint check in 
 push_subscriptions (id uuid pk, user_id fk users, endpoint text unique, p256dh, auth,
                   language check in ('en','pt-PT'), created_at)  -- notifications': one per device
 
-imports          (id uuid pk, user_id, account_id fk accounts, state, content bytea null
-                  (deleted once imported or discarded, or after 7 days), mapping jsonb,
-                  choices jsonb, recorded, skipped, refused, failure, created_at,
-                  confirmed_at)  -- never the file's name; discarded or expired: no row
+imports          (id uuid pk, user_id, account_id fk accounts, status, content bytea null
+                  (deleted once recorded), mapping jsonb, choices jsonb, recorded,
+                  imported_before, left_out, unreadable, failed_line, failure_code,
+                  created_at)  -- never the file's name; discarded or expired: no row
 import_mappings  (account_id, header_hash bytea, mapping jsonb, pk(account_id, header_hash))
 imported_rows    (account_id, row_hash bytea, import_id, entry_id fk journal_entries,
                   pk(account_id, row_hash))  -- a hash of each recorded row, never the row

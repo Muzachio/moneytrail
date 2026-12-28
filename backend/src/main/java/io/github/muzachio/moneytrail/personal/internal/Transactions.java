@@ -16,6 +16,7 @@ import io.github.muzachio.moneytrail.ledger.LedgerService;
 import io.github.muzachio.moneytrail.ledger.NewJournalEntry;
 import io.github.muzachio.moneytrail.ledger.Posting;
 import io.github.muzachio.moneytrail.personal.TransactionOrigin;
+import io.github.muzachio.moneytrail.personal.TransactionsRefusedException;
 import io.github.muzachio.moneytrail.personal.internal.GroupMirrorStore.Handled;
 import io.github.muzachio.moneytrail.shared.DomainException;
 import io.github.muzachio.moneytrail.shared.Money;
@@ -87,6 +88,28 @@ class Transactions {
         return UserTransaction.of(entry, accounts, false)
                 .orElseThrow(() -> notATransaction(entry))
                 .withOrigin(origin);
+    }
+
+    /**
+     * What another module records at once (ADR-0021). The accounts are read once, and every movement is
+     * checked before the first is posted, so the refusal names the movement and costs nothing.
+     */
+    List<UUID> recordAll(UUID userId, List<Movement> movements, TransactionOrigin origin) {
+        UUID ledgerId = personalLedgers.ledgerOf(userId);
+        Map<UUID, Account> accounts = accountsOf(ledgerId);
+        for (int i = 0; i < movements.size(); i++) {
+            try {
+                checkUsable(movements.get(i), accounts, Set.of());
+            } catch (DomainException refusal) {
+                throw new TransactionsRefusedException(i, refusal);
+            }
+        }
+        List<NewJournalEntry> newEntries = movements.stream()
+                .map(movement -> movement.toEntry(ledgerId, userId))
+                .toList();
+        return entries.postAll(userId, newEntries, accounts, origin).stream()
+                .map(JournalEntry::id)
+                .toList();
     }
 
     /**

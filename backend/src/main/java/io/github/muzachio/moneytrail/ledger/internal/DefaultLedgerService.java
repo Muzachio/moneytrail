@@ -148,6 +148,17 @@ class DefaultLedgerService implements LedgerService {
     }
 
     @Override
+    public List<JournalEntry> postAll(List<NewJournalEntry> newEntries) {
+        newEntries.forEach(entry -> PostingRules.checkAmounts(entry.postings()));
+        List<Posting> postings =
+                newEntries.stream().flatMap(entry -> entry.postings().stream()).toList();
+        Map<UUID, Account> accountsById = accountsOf(postings);
+        newEntries.forEach(entry -> PostingRules.checkAccounts(entry, accountsById));
+        balances.apply(postings);
+        return ledgerInserts.insertAll(newEntries);
+    }
+
+    @Override
     public JournalEntry reverse(UUID entryId, UUID reversedBy) {
         return postReversal(reversible(entryId), reversedBy);
     }
@@ -215,7 +226,7 @@ class DefaultLedgerService implements LedgerService {
 
     private JournalEntry record(NewJournalEntry entry, JournalEntryEntity entity) {
         PostingRules.checkAmounts(entry.postings());
-        PostingRules.checkAccounts(entry, accountsOf(entry));
+        PostingRules.checkAccounts(entry, accountsOf(entry.postings()));
         balances.apply(entry.postings());
         return entries.saveAndFlush(entity).toJournalEntry();
     }
@@ -329,8 +340,8 @@ class DefaultLedgerService implements LedgerService {
         return false;
     }
 
-    private Map<UUID, Account> accountsOf(NewJournalEntry entry) {
-        Set<UUID> ids = entry.postings().stream().map(Posting::accountId).collect(toSet());
+    private Map<UUID, Account> accountsOf(List<Posting> postings) {
+        Set<UUID> ids = postings.stream().map(Posting::accountId).collect(toSet());
         return accounts.findAllById(ids).stream()
                 .map(AccountEntity::toAccount)
                 .collect(toMap(Account::id, Function.identity()));

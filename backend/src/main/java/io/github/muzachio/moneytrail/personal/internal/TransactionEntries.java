@@ -8,6 +8,7 @@ import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.personal.TransactionRecorded;
 import io.github.muzachio.moneytrail.personal.TransactionReversed;
 import io.github.muzachio.moneytrail.personal.TransactionType;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -56,6 +57,15 @@ class TransactionEntries {
     JournalEntry post(UUID userId, NewJournalEntry entry, Map<UUID, Account> accounts, TransactionOrigin origin) {
         JournalEntry posted = post(userId, entry, accounts);
         origins.save(posted.id(), origin);
+        return posted;
+    }
+
+    /** Records, together, transactions that another module recorded from {@code origin} (ADR-0021). */
+    List<JournalEntry> postAll(
+            UUID userId, List<NewJournalEntry> entries, Map<UUID, Account> accounts, TransactionOrigin origin) {
+        List<JournalEntry> posted = ledger.postAll(entries);
+        origins.saveAll(posted.stream().map(JournalEntry::id).toList(), origin);
+        posted.forEach(entry -> events.publishEvent(recorded(userId, entry, accounts)));
         return posted;
     }
 

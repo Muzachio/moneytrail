@@ -98,6 +98,18 @@ public interface LedgerService {
     JournalEntry post(NewJournalEntry entry);
 
     /**
+     * Records several entries at once, each as {@link #post} does, all of them or none: a file of
+     * thousands takes a few statements instead of a few for each. The balances of every account they
+     * touch are locked together, in ascending account id order, before anything is written; posted one
+     * by one in the same transaction, they would be locked in the order of the entries, which could
+     * deadlock with another transaction.
+     *
+     * @return the entries, in the same order, which is also the order of their ids
+     * @throws DomainException those of {@link #post}, for the first entry that breaks a rule
+     */
+    List<JournalEntry> postAll(List<NewJournalEntry> entries);
+
+    /**
      * Cancels an entry by posting its exact opposite: every posting negated, on the same day and with
      * the same description, linked to it through {@code reversesEntryId}. Dated like the entry it
      * cancels, so that the sums of that day, and of its month, end up as if it had never been posted.

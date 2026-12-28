@@ -61,7 +61,7 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 - [x] Push notifications to a person's devices, instead of the email of ADR-0020 (ADR-0022) (#143)
 - [ ] Budgets + `TransactionRecorded` / `TransactionReversed` listener → alerts at 80% / 100% (#144)
 - [x] CSV export of transactions, moved from M4 (#146)
-- [ ] CSV import: upload, column mapping, duplicate detection, confirmed asynchronously, report (#147)
+- [x] CSV import: upload, column mapping, duplicate detection, confirmed asynchronously, report (#147)
 - [ ] Automation UI: receipt scanning, recurring transactions, budgets and CSV import, on desktop
   and phone (#140, #142, #145, #148)
 - [ ] The maintainer and at least one friend using the automation for a month, and their feedback

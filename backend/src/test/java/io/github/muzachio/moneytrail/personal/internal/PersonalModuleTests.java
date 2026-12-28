@@ -2,6 +2,8 @@ package io.github.muzachio.moneytrail.personal.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
 
 import io.github.muzachio.moneytrail.PostgresTestcontainersConfiguration;
@@ -23,15 +25,23 @@ import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.personal.TransactionRecorded;
 import io.github.muzachio.moneytrail.personal.TransactionReversed;
 import io.github.muzachio.moneytrail.personal.TransactionType;
+import io.github.muzachio.moneytrail.personal.TransactionsRefusedException;
 import io.github.muzachio.moneytrail.personal.internal.GroupMirrorStore.EntryType;
 import io.github.muzachio.moneytrail.shared.DomainException;
 import io.github.muzachio.moneytrail.shared.Money;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -245,6 +255,88 @@ class PersonalModuleTests {
         assertThat(refusal(new NewTransaction.Expense(food, checking, eur(100), DAY, " "), anImport))
                 .isEqualTo("bad_request");
         assertThat(entriesOf(ana)).isZero();
+    }
+
+    @Test
+    void severalAutomatedTransactionsAreRecordedInOrderWithTheirOrigin() {
+        TransactionOrigin anImport = new TransactionOrigin(TransactionOrigin.Kind.IMPORT, UUID.randomUUID());
+
+        List<UUID> recorded = Objects.requireNonNull(transaction.execute(status -> automated.recordAll(
+                ana,
+                List.of(
+                        new NewTransaction.Expense(food, checking, eur(830), DAY, "Groceries"),
+                        new NewTransaction.Income(salary, checking, eur(200000), DAY, "Salary")),
+                anImport)));
+
+        assertThat(recorded)
+                .extracting(id -> transactions.find(ana, id).transaction())
+                .extracting(UserTransaction::description, UserTransaction::origin)
+                .containsExactly(tuple("Groceries", anImport), tuple("Salary", anImport));
+    }
+
+    /** The second is refused, before or while it becomes a movement, so the first is not there either. */
+    @Test
+    void severalAutomatedTransactionsAreRecordedAllOrNone() {
+        TransactionOrigin anImport = new TransactionOrigin(TransactionOrigin.Kind.IMPORT, UUID.randomUUID());
+        ledger.archiveAccount(transport);
+        NewTransaction fine = new NewTransaction.Expense(food, checking, eur(830), DAY, "Groceries");
+
+        Map.of(
+                        new NewTransaction.Expense(transport, checking, eur(100), DAY, "Bus"),
+                        "category_archived",
+                        new NewTransaction.Transfer(checking, checking, eur(100), DAY, "To itself"),
+                        "bad_request")
+                .forEach((refused, code) -> assertThatThrownBy(() -> transaction.executeWithoutResult(
+                                status -> automated.recordAll(ana, List.of(fine, refused), anImport)))
+                        .isInstanceOfSatisfying(TransactionsRefusedException.class, refusal -> {
+                            assertThat(refusal.index()).isEqualTo(1);
+                            assertThat(refusal.code()).isEqualTo(code);
+                        }));
+        assertThat(entriesOf(ana)).isZero();
+    }
+
+    /**
+     * Locked one transaction after another, the account would be held here while the category is waited
+     * for, and an expense recorded meanwhile, which locks the category first, would deadlock with it.
+     */
+    @Test
+    void severalAutomatedTransactionsLockEveryAccountBeforeTheFirst() throws Exception {
+        TransactionOrigin anImport = new TransactionOrigin(TransactionOrigin.Kind.IMPORT, UUID.randomUUID());
+        List<UUID> inOrder = Stream.of(food, checking)
+                .sorted(Comparator.comparing(UUID::toString))
+                .toList();
+        assertThat(inOrder).as("the category is locked first").containsExactly(food, checking);
+
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<List<UUID>> recording = Objects.requireNonNull(transaction.execute(status -> {
+                lockBalance(food, "");
+                Future<List<UUID>> started =
+                        executor.submit(() -> Objects.requireNonNull(transaction.execute(own -> automated.recordAll(
+                                ana,
+                                List.of(
+                                        new NewTransaction.Transfer(checking, savings, eur(100), DAY, "First"),
+                                        new NewTransaction.Expense(food, checking, eur(830), DAY, "Second")),
+                                anImport))));
+                await().atMost(Duration.ofSeconds(10)).until(this::someoneWaitsForALock);
+                // Fails at once if the other transaction holds it.
+                lockBalance(checking, " NOWAIT");
+                return started;
+            }));
+            assertThat(recording.get(10, TimeUnit.SECONDS)).hasSize(2);
+        }
+    }
+
+    private void lockBalance(UUID accountId, String wait) {
+        jdbc.sql("SELECT account_id FROM account_balances WHERE account_id = :id FOR UPDATE" + wait)
+                .param("id", accountId)
+                .query(UUID.class)
+                .single();
+    }
+
+    private boolean someoneWaitsForALock() {
+        return jdbc.sql("""
+                        SELECT count(*) > 0 FROM pg_stat_activity
+                        WHERE datname = current_database() AND wait_event_type = 'Lock'""").query(Boolean.class).single();
     }
 
     /**

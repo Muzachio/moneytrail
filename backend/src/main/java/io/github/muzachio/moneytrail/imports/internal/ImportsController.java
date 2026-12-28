@@ -2,21 +2,29 @@ package io.github.muzachio.moneytrail.imports.internal;
 
 import io.github.muzachio.moneytrail.identity.SignedIn;
 import io.github.muzachio.moneytrail.imports.internal.ColumnMapping.AmountColumns;
+import io.github.muzachio.moneytrail.imports.internal.ImportStore.Failure;
+import io.github.muzachio.moneytrail.imports.internal.ImportStore.Report;
 import io.github.muzachio.moneytrail.imports.internal.ImportStore.StoredImport;
 import io.github.muzachio.moneytrail.imports.internal.ReviewedRow.Duplicate;
 import io.github.muzachio.moneytrail.personal.AccountMovement;
 import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.shared.api.ImportsApi;
+import io.github.muzachio.moneytrail.shared.api.model.ImportChoice;
+import io.github.muzachio.moneytrail.shared.api.model.ImportConfirmation;
 import io.github.muzachio.moneytrail.shared.api.model.ImportDateFormat;
 import io.github.muzachio.moneytrail.shared.api.model.ImportDecimalSeparator;
 import io.github.muzachio.moneytrail.shared.api.model.ImportEncoding;
+import io.github.muzachio.moneytrail.shared.api.model.ImportFailure;
 import io.github.muzachio.moneytrail.shared.api.model.ImportLookalike;
 import io.github.muzachio.moneytrail.shared.api.model.ImportMapping;
+import io.github.muzachio.moneytrail.shared.api.model.ImportReport;
 import io.github.muzachio.moneytrail.shared.api.model.ImportRow;
 import io.github.muzachio.moneytrail.shared.api.model.ImportRowProblem;
 import io.github.muzachio.moneytrail.shared.api.model.ImportRowState;
 import io.github.muzachio.moneytrail.shared.api.model.ImportSeparator;
 import io.github.muzachio.moneytrail.shared.api.model.ImportSign;
+import io.github.muzachio.moneytrail.shared.api.model.ImportStatus;
+import io.github.muzachio.moneytrail.shared.api.model.ImportedFile;
 import io.github.muzachio.moneytrail.shared.api.model.Money;
 import io.github.muzachio.moneytrail.shared.api.model.StatementImport;
 import io.github.muzachio.moneytrail.shared.api.model.TransactionOriginKind;
@@ -37,9 +45,6 @@ class ImportsController implements ImportsApi {
 
     /** How many rows the person sees as the file has them, to tell the columns apart. */
     private static final int FIRST_ROWS = 5;
-
-    /** The personal ledger's currency, the only one until M4. */
-    private static final String CURRENCY = "EUR";
 
     private final Imports imports;
 
@@ -81,6 +86,16 @@ class ImportsController implements ImportsApi {
                 decimalSeparator == null ? null : DecimalSeparator.valueOf(decimalSeparator.name()))));
     }
 
+    /** Recorded after the response: 202, and the app asks for the import until its status changes. */
+    @Override
+    public ResponseEntity<StatementImport> confirmImport(
+            String idempotencyKey, UUID id, ImportConfirmation confirmation) {
+        List<RowChoice> choices = confirmation.getRows().stream()
+                .map(row -> new RowChoice(row.getLine(), row.getCategoryId(), row.getTransferAccountId()))
+                .toList();
+        return ResponseEntity.accepted().body(toApi(imports.confirm(SignedIn.userId(), id, choices)));
+    }
+
     /**
      * Stops one byte past the limit, whatever {@code Content-Length} says, so no file is held in memory
      * beyond it. Read here, before the service opens its transaction: a slow upload holds no database
@@ -116,10 +131,45 @@ class ImportsController implements ImportsApi {
 
     private static StatementImport toApi(Imports.Import found) {
         StoredImport stored = found.stored();
-        Statement statement = found.statement();
         StatementImport body = new StatementImport(
                 stored.id(),
                 stored.accountId(),
+                switch (stored.status()) {
+                    case WAITING -> ImportStatus.WAITING;
+                    case RECORDING -> ImportStatus.RECORDING;
+                    case RECORDED -> ImportStatus.RECORDED;
+                    case FAILED -> ImportStatus.FAILED;
+                },
+                stored.createdAt().atOffset(ZoneOffset.UTC));
+        Statement statement = found.statement();
+        if (statement != null) {
+            body.file(toApi(statement));
+            ColumnMapping mapping = stored.mapping();
+            if (mapping != null) {
+                body.mapping(toApi(mapping));
+            }
+        }
+        List<ReviewedRow> rows = found.rows();
+        if (rows != null) {
+            body.rows(rows.stream().map(ImportsController::toApi).toList());
+        }
+        Failure failure = stored.failure();
+        if (failure != null) {
+            body.failure(new ImportFailure(failure.line(), failure.code()))
+                    .choices(stored.choices().stream()
+                            .map(ImportsController::toApi)
+                            .toList());
+        }
+        Report report = stored.report();
+        if (report != null) {
+            body.report(new ImportReport(
+                    report.recorded(), report.importedBefore(), report.leftOut(), report.unreadable()));
+        }
+        return body;
+    }
+
+    private static ImportedFile toApi(Statement statement) {
+        return new ImportedFile(
                 switch (statement.encoding()) {
                     case UTF_8 -> ImportEncoding.UTF_8;
                     case WINDOWS_1252 -> ImportEncoding.WINDOWS_1252;
@@ -134,15 +184,18 @@ class ImportsController implements ImportsApi {
                 statement.rows().stream()
                         .limit(FIRST_ROWS)
                         .map(CsvRecords.CsvRecord::cells)
-                        .toList(),
-                stored.createdAt().atOffset(ZoneOffset.UTC));
-        ColumnMapping mapping = stored.mapping();
-        if (mapping != null) {
-            body.mapping(toApi(mapping));
+                        .toList());
+    }
+
+    private static ImportChoice toApi(RowChoice choice) {
+        ImportChoice body = new ImportChoice(choice.line());
+        UUID categoryId = choice.categoryId();
+        if (categoryId != null) {
+            body.categoryId(categoryId);
         }
-        List<ReviewedRow> rows = found.rows();
-        if (rows != null) {
-            body.rows(rows.stream().map(ImportsController::toApi).toList());
+        UUID transferAccountId = choice.transferAccountId();
+        if (transferAccountId != null) {
+            body.transferAccountId(transferAccountId);
         }
         return body;
     }
@@ -196,7 +249,8 @@ class ImportsController implements ImportsApi {
                                     case INCOME -> TransactionType.INCOME;
                                     case TRANSFER -> TransactionType.TRANSFER;
                                 })
-                        .amount(new Money(Math.abs(row.amountMinor()), CURRENCY));
+                        .amount(new Money(
+                                row.amount().minor(), row.amount().currency().getCurrencyCode()));
                 if (categoryId != null) {
                     body.categoryId(categoryId);
                 }

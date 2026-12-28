@@ -1,76 +1,29 @@
 package io.github.muzachio.moneytrail.imports.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
-import com.jayway.jsonpath.JsonPath;
-import io.github.muzachio.moneytrail.PostgresIntegrationTest;
-import io.github.muzachio.moneytrail.identity.UserSignedIn;
 import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * POST /v1/imports, GET and DELETE /v1/imports/{id} and PUT /v1/imports/{id}/mapping (ADR-0021): a
  * statement is read, mapped and reviewed, and nothing is recorded. Every statement is invented.
  */
-@AutoConfigureMockMvc
-@ExtendWith(OutputCaptureExtension.class)
-class ImportsApiTests extends PostgresIntegrationTest {
+class ImportsApiTests extends ImportsApiTest {
 
     private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
     private static final String BYTE_ORDER_MARK = String.valueOf((char) 0xFEFF);
-
-    private static final String SIGNED = """
-            {"dateColumn": 0, "descriptionColumn": 1, "amountColumn": 2, "moneyOut": "MINUS"}""";
-
-    @Autowired
-    private MockMvcTester mvc;
-
-    @Autowired
-    private ApplicationEventPublisher events;
-
-    @Autowired
-    private TransactionTemplate transactions;
-
-    @Autowired
-    private JdbcClient jdbc;
-
-    private UUID ana;
-    private UUID checking;
-    private UUID savings;
-    private UUID food;
-    private UUID salary;
-
-    @BeforeEach
-    void signInAnaWithTwoAccounts() {
-        ana = signedInUser();
-        checking = createAccount(ana, "Everyday checking");
-        savings = createAccount(ana, "Emergency fund");
-        food = categoryOf(ana, "food");
-        salary = categoryOf(ana, "salary");
-    }
 
     @Test
     void answersTheColumnsAndTheFirstRowsOfANewKindOfFile() {
@@ -89,13 +42,13 @@ class ImportsApiTests extends PostgresIntegrationTest {
                 .hasContentTypeCompatibleWith(MediaType.APPLICATION_JSON)
                 .bodyJson();
         body.extractingPath("$.accountId").isEqualTo(checking.toString());
-        body.extractingPath("$.encoding").isEqualTo("WINDOWS_1252");
-        body.extractingPath("$.separator").isEqualTo("SEMICOLON");
-        body.extractingPath("$.columns")
+        body.extractingPath("$.file.encoding").isEqualTo("WINDOWS_1252");
+        body.extractingPath("$.file.separator").isEqualTo("SEMICOLON");
+        body.extractingPath("$.file.columns")
                 .isEqualTo(List.of("Data Mov.", "Data Valor", "Descrição", "Débito", "Crédito", "Saldo"));
-        body.extractingPath("$.rowCount").isEqualTo(6);
-        body.extractingPath("$.firstRows.length()").isEqualTo(5);
-        body.extractingPath("$.firstRows[0]")
+        body.extractingPath("$.file.rowCount").isEqualTo(6);
+        body.extractingPath("$.file.firstRows.length()").isEqualTo(5);
+        body.extractingPath("$.file.firstRows[0]")
                 .isEqualTo(List.of("01-11-2026", "01-11-2026", "RENDA", "650,00", "", "1.534,37"));
         body.doesNotHavePath("$.mapping");
         body.doesNotHavePath("$.rows");
@@ -168,8 +121,8 @@ class ImportsApiTests extends PostgresIntegrationTest {
                 .hasStatus(HttpStatus.CREATED)
                 .bodyJson();
 
-        body.extractingPath("$.separator").isEqualTo("TAB");
-        body.extractingPath("$.columns").isEqualTo(List.of("Date", "Description", "Amount"));
+        body.extractingPath("$.file.separator").isEqualTo("TAB");
+        body.extractingPath("$.file.columns").isEqualTo(List.of("Date", "Description", "Amount"));
     }
 
     @Test
@@ -391,13 +344,6 @@ class ImportsApiTests extends PostgresIntegrationTest {
         assertThat(output.getAll()).doesNotContain(secret, "98765,43");
     }
 
-    /** Uploads the file and maps it as date, description and a signed amount. */
-    private MvcTestResult review(UUID accountId, String file) {
-        MvcTestResult reviewed = map(ana, idOf(upload(ana, accountId, file)), SIGNED);
-        assertThat(reviewed).hasStatusOk();
-        return reviewed;
-    }
-
     /** What confirming an import will write: the row's hash with the entry it became. */
     private void importedBefore(UUID accountId, UUID entryId, StatementRow.Read row) {
         UUID importId = idOf(upload(ana, accountId, "Date;Description;Amount\n01-10-2026;Earlier;-9,99\n"));
@@ -421,138 +367,10 @@ class ImportsApiTests extends PostgresIntegrationTest {
                 .update();
     }
 
-    private void archiveCategory(UUID categoryId) {
-        assertThat(patchJson(ana, "/v1/categories/" + categoryId, """
-                {"archived": true}""")).hasStatusOk();
-    }
-
-    private UUID record(String transaction) {
-        return idOf(postJson(ana, "/v1/transactions", transaction));
-    }
-
-    private String expense(UUID accountId, long minor, String description, String day) {
-        return """
-                {"type": "EXPENSE", "amount": {"amountMinor": %d, "currency": "EUR"}, "occurredOn": "%s",
-                 "description": "%s", "categoryId": "%s", "accountId": "%s"}""".formatted(minor, day, description, food, accountId);
-    }
-
     private long importsOf(UUID userId) {
         return jdbc.sql("SELECT count(*) FROM imports WHERE user_id = :user")
                 .param("user", userId)
                 .query(Long.class)
                 .single();
-    }
-
-    /** Beside the two opening balances. */
-    private long entriesOf(UUID userId) {
-        return jdbc.sql("SELECT count(*) - 2 FROM journal_entries WHERE created_by = :user")
-                .param("user", userId)
-                .query(Long.class)
-                .single();
-    }
-
-    private MvcTestResult upload(UUID userId, UUID accountId, String file) {
-        return upload(userId, accountId, file.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private MvcTestResult upload(UUID userId, UUID accountId, byte[] file) {
-        return mvc.post()
-                .uri("/v1/imports?accountId=" + accountId)
-                .with(user(userId.toString()))
-                .with(csrf())
-                .contentType("text/csv")
-                .content(file)
-                .exchange();
-    }
-
-    private MvcTestResult map(UUID userId, UUID importId, String mapping) {
-        return putJson(userId, "/v1/imports/" + importId + "/mapping", mapping);
-    }
-
-    private MvcTestResult get(UUID userId, UUID importId) {
-        return mvc.get()
-                .uri("/v1/imports/" + importId)
-                .with(user(userId.toString()))
-                .exchange();
-    }
-
-    private MvcTestResult discard(UUID userId, UUID importId) {
-        return mvc.delete()
-                .uri("/v1/imports/" + importId)
-                .with(user(userId.toString()))
-                .with(csrf())
-                .exchange();
-    }
-
-    private MvcTestResult postJson(UUID userId, String uri, String body) {
-        return mvc.post()
-                .uri(uri)
-                .with(user(userId.toString()))
-                .with(csrf())
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body)
-                .exchange();
-    }
-
-    private MvcTestResult putJson(UUID userId, String uri, String body) {
-        return mvc.put()
-                .uri(uri)
-                .with(user(userId.toString()))
-                .with(csrf())
-                .header("Idempotency-Key", UUID.randomUUID().toString())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body)
-                .exchange();
-    }
-
-    private MvcTestResult patchJson(UUID userId, String uri, String body) {
-        return mvc.patch()
-                .uri(uri)
-                .with(user(userId.toString()))
-                .with(csrf())
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body)
-                .exchange();
-    }
-
-    private UUID createAccount(UUID userId, String name) {
-        return idOf(postJson(userId, "/v1/accounts", """
-                {"name": "%s", "type": "CHECKING", "currency": "EUR",
-                 "openingBalance": {"amountMinor": 100000, "currency": "EUR"}}""".formatted(name)));
-    }
-
-    private UUID categoryOf(UUID userId, String key) {
-        String categories = textOf(
-                mvc.get().uri("/v1/categories").with(user(userId.toString())).exchange());
-        List<String> found = JsonPath.read(categories, "$.items[?(@.key == '" + key + "')].id");
-        return UUID.fromString(found.getFirst());
-    }
-
-    private UUID signedInUser() {
-        UUID userId = jdbc.sql("INSERT INTO users (email, name) VALUES (:email, 'Imports Test') RETURNING id")
-                .param("email", "imports-" + UUID.randomUUID() + "@example.com")
-                .query(UUID.class)
-                .single();
-        transactions.executeWithoutResult(status -> events.publishEvent(new UserSignedIn(userId)));
-        return userId;
-    }
-
-    private static UUID idOf(MvcTestResult result) {
-        assertThat(result).hasStatus(HttpStatus.CREATED);
-        return UUID.fromString(JsonPath.read(textOf(result), "$.id"));
-    }
-
-    private static String textOf(MvcTestResult result) {
-        return new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
-    }
-
-    private static void assertProblem(MvcTestResult result, HttpStatus status, String code) {
-        assertThat(result)
-                .hasStatus(status)
-                .hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
-                .bodyJson()
-                .extractingPath("$.code")
-                .isEqualTo(code);
     }
 }
