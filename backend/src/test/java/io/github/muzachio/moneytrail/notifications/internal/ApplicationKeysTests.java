@@ -50,7 +50,7 @@ class ApplicationKeysTests {
         assertThatThrownBy(() -> ApplicationKeys.parse(setting))
                 .isInstanceOf(IllegalStateException.class)
                 .hasNoCause()
-                .hasMessageContaining("moneytrail.push.keys")
+                .hasMessageStartingWith("MONEYTRAIL_PUSH_KEYS (moneytrail.push.keys) is missing, or is not")
                 .message()
                 .doesNotContain(RfcExample.SENDER_PRIVATE_KEY);
     }
@@ -62,7 +62,7 @@ class ApplicationKeysTests {
 
         assertThatThrownBy(() -> ApplicationKeys.parse(another + "." + RfcExample.SENDER_PRIVATE_KEY))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessage("The two keys of moneytrail.push.keys are not a pair");
+                .hasMessage("The two keys of MONEYTRAIL_PUSH_KEYS (moneytrail.push.keys) are not a pair");
     }
 
     /** Two numbers of the right length that no private key gives: found when read, not on the first send. */

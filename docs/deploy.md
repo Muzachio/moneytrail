@@ -166,9 +166,9 @@ The pair goes from one program to the other, so it is never shown, typed or left
 moneytrail-api` then lists the name, never the value.
 
 - **It must exist before the first deploy that needs it.** The setting has no default: without it,
-  or with a value that is not a pair, the release command fails with `MONEYTRAIL_PUSH_KEYS` or
-  `moneytrail.push.keys` in its log, and the deploy stops there, with the running version still
-  serving. With a default, the deploy would pass and every alert would fail later.
+  or with a value that is not a pair, the release command fails with `MONEYTRAIL_PUSH_KEYS` in its
+  log, and the deploy stops there, with the running version still serving. With a default, the deploy
+  would pass and every alert would fail later.
 - **Run it once.** With a new pair, no device gets notifications until the app is opened on it
   again. Make another only if the private key may have leaked.
 - **Locally nothing is sent:** a notification is only a line in the log. `backend/.env.example` says

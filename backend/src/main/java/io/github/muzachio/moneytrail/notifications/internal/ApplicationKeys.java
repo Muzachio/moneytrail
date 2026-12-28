@@ -18,6 +18,12 @@ record ApplicationKeys(ECPublicKey publicKey, ECPrivateKey privateKey) {
     private static final String ALGORITHM = "SHA256withECDSAinP1363Format";
 
     /**
+     * What the errors call the setting: the secret's name first, which is the one to store. When it is
+     * missing, Spring gives its placeholder as the value instead of failing, so only this names it.
+     */
+    private static final String SETTING = "MONEYTRAIL_PUSH_KEYS (moneytrail.push.keys)";
+
+    /**
      * Reads the pair from the setting {@code moneytrail.push.keys}: the public key, a dot and the
      * private key, both in base64url, as {@code backend/tools/PushKeys.java} writes them. One setting
      * for the two, so that they can never come from different pairs; a pair cut short or put together
@@ -34,12 +40,12 @@ record ApplicationKeys(ECPublicKey publicKey, ECPrivateKey privateKey) {
                     P256.publicKey(decoder.decode(setting.substring(0, Math.max(dot, 0)))),
                     P256.privateKey(decoder.decode(setting.substring(dot + 1))));
         } catch (IllegalArgumentException notKeys) {
-            throw new IllegalStateException(
-                    "moneytrail.push.keys is not <public key>.<private key>, as backend/tools/PushKeys.java makes them");
+            throw new IllegalStateException(SETTING
+                    + " is missing, or is not <public key>.<private key> as backend/tools/PushKeys.java makes them");
         }
         byte[] anything = "a pair signs and verifies".getBytes(StandardCharsets.US_ASCII);
         if (!keys.verifies(anything, keys.sign(anything))) {
-            throw new IllegalStateException("The two keys of moneytrail.push.keys are not a pair");
+            throw new IllegalStateException("The two keys of " + SETTING + " are not a pair");
         }
         return keys;
     }
