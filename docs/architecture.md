@@ -426,9 +426,15 @@ the category, the month and the threshold, never an amount, and the person can t
 
 **Imports** (`imports`, [ADR-0021](adr/0021-csv-imports.md)). A CSV file of up to 1 MB and 5,000
 rows goes into one account and is read in the upload request: encoding, separator, header, date
-format, decimal separator, and the column mapping that account used last for the same header. A row
-the account imported before (a SHA-256 of the row, never the row) is skipped, and one that looks like
-a transaction already there (same amount, at most 3 days apart) waits for the person. Confirming
+format, decimal separator, and the column mapping that account used last for the same header. The
+request's body is the file itself, not a form, so the file's name never reaches the server and the
+controller stops reading at 1 MB. The header is the fullest line above the first one that looks like a
+transaction, so what a bank writes above it is left out. Only the bytes and the mapping are stored:
+every request reads the rows again and compares them with the account as it is then. A row the account
+imported before (a SHA-256 of the row, never the row) is skipped, and one that looks like a transaction
+already there (same amount, at most 3 days apart, through `personal`'s public API) waits for the
+person; the transactions that other rows of the same file became are not compared, or a daily coffee
+would always look recorded. Confirming
 publishes an event; its listener records every chosen row through `personal` in one transaction, all
 or nothing, and leaves a report. The file is deleted when the import is confirmed or discarded, and
 after 7 days at most.
@@ -516,9 +522,9 @@ budget_alerts    (user_id, category_id, month date, threshold smallint check in 
 budget_alert_settings (user_id pk, emails_enabled, language)
 
 imports          (id uuid pk, user_id, account_id fk accounts, state, content bytea null
-                  (deleted once imported or discarded, or after 7 days), encoding, separator,
-                  header, mapping jsonb, choices jsonb, recorded, skipped, refused, failure,
-                  created_at, confirmed_at)  -- never the file's name
+                  (deleted once imported or discarded, or after 7 days), mapping jsonb,
+                  choices jsonb, recorded, skipped, refused, failure, created_at,
+                  confirmed_at)  -- never the file's name; discarded or expired: no row
 import_mappings  (account_id, header_hash bytea, mapping jsonb, pk(account_id, header_hash))
 imported_rows    (account_id, row_hash bytea, import_id, entry_id fk journal_entries,
                   pk(account_id, row_hash))  -- a hash of each recorded row, never the row
@@ -583,7 +589,7 @@ GET              /v1/invoices/{id}
 GET|POST         /v1/recurring-rules    GET|PATCH /v1/recurring-rules/{id}   (edit, pause, resume, end)
 GET              /v1/budgets?month=     PUT|DELETE /v1/budgets/{categoryId}   (from this month on)
 GET|PUT          /v1/budget-alerts      (emails on or off)
-POST             /v1/imports            (CSV upload into one account, read at once)
+POST             /v1/imports?accountId= (the CSV file as the body, read at once)
 GET|DELETE       /v1/imports/{id}       PUT /v1/imports/{id}/mapping
 POST             /v1/imports/{id}/confirm   (→ 202, recorded by an outbox listener)
 ```

@@ -78,7 +78,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         /** A receipt Ana recorded (#139). */
         RECEIPT,
         /** A recurring rule of Ana's (#141). */
-        RECURRING_RULE
+        RECURRING_RULE,
+        /** A statement Ana uploaded (#147). */
+        IMPORT
     }
 
     /**
@@ -139,7 +141,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
      * paid him back part of what he paid for her, in {@code groupSettlement}. Ana is in a second group
      * too, whose children must not be reached under the first group's path. {@code invite} is a link to
      * Ana's own group. {@code groupCategory} is a category of the first group's own, and {@code
-     * strangerGroupCategory} one of Bea's own group. {@code receipt} is a receipt Ana recorded.
+     * strangerGroupCategory} one of Bea's own group. {@code receipt} is a receipt Ana recorded, and
+     * {@code statement} a file she uploaded.
      */
     record Fixture(
             Person ana,
@@ -155,7 +158,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             UUID invite,
             UUID groupCategory,
             UUID strangerGroupCategory,
-            UUID receipt) {}
+            UUID receipt,
+            UUID statement) {}
 
     record Attempt(String who, Person by, UUID id) {}
 
@@ -175,6 +179,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
     private JdbcClient jdbc;
 
     private final Map<String, Case> cases = Map.ofEntries(
+            entry("createImport query.accountId", new Case(Kind.ACCOUNT, (f, by, id) -> upload(id, by.id()))),
+            entry("getImport path.id", new Case(Kind.IMPORT, (f, by, id) -> get("/v1/imports/" + id, by.id()))),
+            entry("discardImport path.id", new Case(Kind.IMPORT, (f, by, id) -> delete("/v1/imports/" + id, by.id()))),
+            entry(
+                    "mapImportColumns path.id",
+                    new Case(Kind.IMPORT, (f, by, id) -> put("/v1/imports/" + id + "/mapping", by.id(), """
+                            {"dateColumn": 0, "descriptionColumn": 1, "amountColumn": 2, "moneyOut": "MINUS"}"""))),
             entry(
                     "updateAccount path.id",
                     new Case(Kind.ACCOUNT, (f, by, id) -> patch("/v1/accounts/" + id, by.id(), """
@@ -706,6 +717,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                                 "the owner using a transaction's id as a rule's",
                                 f.ana(),
                                 f.ana().transaction()));
+            case IMPORT ->
+                List.of(
+                        new Attempt("another user's import", f.bea(), f.statement()),
+                        new Attempt(
+                                "the owner using a transaction's id as an import's",
+                                f.ana(),
+                                f.ana().transaction()));
         };
     }
 
@@ -722,6 +740,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             case GROUP_CATEGORY -> f.groupCategory();
             case RECEIPT -> f.receipt();
             case RECURRING_RULE -> f.ana().rule();
+            case IMPORT -> f.statement();
         };
     }
 
@@ -770,6 +789,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                              FROM merchants),
                             (SELECT string_agg(row_to_json(stored)::text, ',' ORDER BY id) FROM recurring_rules stored),
                             (SELECT count(*) FROM recurring_occurrences),
+                            (SELECT string_agg(id::text || ':' || coalesce(mapping::text, ''), ',' ORDER BY id)
+                             FROM imports),
+                            (SELECT count(*) FROM import_mappings),
                             (SELECT count(*) FROM idempotency_keys))""").query(String.class).single();
     }
 
@@ -809,6 +831,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         UUID groupCategory = groupCategoryIn(ana, group);
         UUID strangerGroupCategory = groupCategoryIn(bea, bea.group());
         UUID receipt = idOf(post("/v1/invoices", ana.id(), receipt(ana.account(), ana.category())));
+        UUID statement = idOf(upload(ana.account(), ana.id()));
         return new Fixture(
                 ana,
                 bea,
@@ -823,7 +846,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 invite,
                 groupCategory,
                 strangerGroupCategory,
-                receipt);
+                receipt,
+                statement);
     }
 
     /** A category of {@code groupId}'s own, created by {@code owner} through the API. */
@@ -1006,6 +1030,17 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
 
     private MvcTestResult get(String uri, UUID userId) {
         return mvc.get().uri(uri).with(user(userId.toString())).exchange();
+    }
+
+    /** An invented statement of one row, into {@code accountId}. */
+    private MvcTestResult upload(UUID accountId, UUID userId) {
+        return mvc.post()
+                .uri("/v1/imports?accountId=" + accountId)
+                .with(user(userId.toString()))
+                .with(csrf())
+                .contentType("text/csv")
+                .content("Date;Description;Amount\n05-11-2026;Bakery;-1,20\n")
+                .exchange();
     }
 
     /** Every POST gets a new {@code Idempotency-Key}; endpoints that take none ignore it. */

@@ -64,6 +64,10 @@ tags:
     description: |
       Rules that record the same expense, income or transfer every week, month or year, on its day:
       rent, salary, subscriptions (docs/adr/0018-automated-transactions.md).
+  - name: imports
+    description: |
+      Bank statements in CSV, read into one account and reviewed before anything is recorded
+      (docs/adr/0021-csv-imports.md).
 security:
   - sessionCookie: []
 paths:
@@ -1802,6 +1806,118 @@ paths:
           $ref: '#/components/responses/IdempotencyKeyInUse'
         '422':
           $ref: '#/components/responses/RecurringRuleRefused'
+  /v1/imports:
+    post:
+      operationId: createImport
+      tags: [imports]
+      summary: Upload a bank statement into an account
+      description: |
+        Reads a CSV file of up to 1 MB and 5,000 rows into one of the user's accounts and keeps it
+        until it is discarded, or deleted by the daily job at 03:00 UTC once it is 7 days old. Nothing
+        is recorded.
+
+        The body is the file itself, byte for byte: its name is never sent, since it often holds the
+        account holder's. The encoding (UTF-8, else Windows-1252), the separator (`;`, `,` or a tab)
+        and the row with the column names are worked out from the bytes, so a `charset` in
+        `Content-Type` is ignored. Lines a bank writes above the column names are left out.
+
+        When the user already mapped the columns of a file with the same column names in this account,
+        that mapping is applied, and the answer has its `mapping` and `rows`. Otherwise it has the
+        columns and the first rows as they are, for `PUT /v1/imports/{id}/mapping`.
+      parameters:
+        - name: accountId
+          in: query
+          required: true
+          description: The account the statement is of, one of the user's own that is not archived.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema:
+              $ref: '#/components/schemas/StatementCsv'
+      responses:
+        '201':
+          description: The import, to be reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatementImport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '413':
+          $ref: '#/components/responses/ImportFileTooLarge'
+        '422':
+          $ref: '#/components/responses/ImportFileRefused'
+  /v1/imports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ImportId'
+    get:
+      operationId: getImport
+      tags: [imports]
+      summary: Get an import
+      description: |
+        The file as it is read now. Each row's state and suggested category are worked out on every
+        call, so they follow what the user records or archives in the meantime.
+      responses:
+        '200':
+          description: The import.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatementImport'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ImportNotFound'
+    delete:
+      operationId: discardImport
+      tags: [imports]
+      summary: Discard an import and delete its file
+      description: Nothing of the file stays. The columns' mapping is still remembered for the account.
+      responses:
+        '204':
+          description: The import and its file are deleted.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ImportNotFound'
+  /v1/imports/{id}/mapping:
+    parameters:
+      - $ref: '#/components/parameters/ImportId'
+    put:
+      operationId: mapImportColumns
+      tags: [imports]
+      summary: Say what each column of an import holds
+      description: |
+        Replaces the import's mapping and answers the import with its rows read by it. The mapping is
+        remembered for this account and these column names, so the same bank's next file comes already
+        mapped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportMapping'
+      responses:
+        '200':
+          description: The import, with its rows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatementImport'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/ImportNotFound'
+        '422':
+          $ref: '#/components/responses/ImportMappingRefused'
 components:
   securitySchemes:
     sessionCookie:
@@ -1880,6 +1996,13 @@ components:
       in: path
       required: true
       description: The rule's id, the `origin.sourceId` of the transactions it recorded.
+      schema:
+        type: string
+        format: uuid
+    ImportId:
+      name: id
+      in: path
+      required: true
       schema:
         type: string
         format: uuid
@@ -2443,6 +2566,64 @@ components:
             status: 404
             detail: There is no recurring rule with this id.
             code: recurring_rule_not_found
+    ImportFileTooLarge:
+      description: |
+        `import_file_too_large`: the file is above 1 MB (1,048,576 bytes). The server stops reading
+        there and may close the connection, so a client should check the size before sending.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Content Too Large
+            status: 413
+            detail: A statement can have up to 1 MB.
+            code: import_file_too_large
+    ImportFileRefused:
+      description: |
+        The file, or the account, cannot be imported. No message repeats anything the file holds.
+        `code` says why:
+
+        - `import_file_unreadable`: it is not a CSV file of at least two columns: a spreadsheet or
+          another binary file, or columns split by something else.
+        - `import_header_missing`: the first row is a transaction, so nothing names the columns.
+        - `import_file_empty`: it has no rows under the column names.
+        - `import_too_many_rows`: it has more than 5,000 rows.
+        - `account_not_found`, `account_archived`, `account_from_group`: see `TransactionRefused`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: The file has no rows under its column names.
+            code: import_file_empty
+    ImportMappingRefused:
+      description: |
+        `import_column_not_found`: the mapping names a column the file does not have.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: The file has 6 columns, numbered from 0, so there is no column 6.
+            code: import_column_not_found
+    ImportNotFound:
+      description: |
+        The user has no import with this id: it was discarded or deleted, or never existed. Another
+        user's import answers the same, so whether it exists is not revealed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Not Found
+            status: 404
+            detail: There is no import with this id.
+            code: import_not_found
   schemas:
     Health:
       type: object
@@ -4445,6 +4626,191 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RecurringRule'
+    StatementCsv:
+      type: string
+      format: binary
+      description: |
+        The bytes of a CSV file as the bank or the spreadsheet wrote it, in whatever encoding, up to 1 MB
+        (1,048,576 bytes).
+    ImportEncoding:
+      type: string
+      enum: [UTF_8, WINDOWS_1252]
+      description: How the file's text is encoded, with or without a byte order mark for `UTF_8`.
+    ImportSeparator:
+      type: string
+      enum: [SEMICOLON, COMMA, TAB]
+      description: What splits the file's columns.
+    ImportDateFormat:
+      type: string
+      enum: [DAY_MONTH_YEAR, MONTH_DAY_YEAR, YEAR_MONTH_DAY]
+      description: |
+        The order of a date's parts, whatever is between them (`-`, `/` or `.`). The year has four
+        digits, or two when it comes last (`25-11-26`), and `YEAR_MONTH_DAY` also reads `20261125`. A
+        time after the date is left out.
+    ImportDecimalSeparator:
+      type: string
+      enum: [COMMA, POINT]
+      description: |
+        The mark before the cents: `1.874,99` or `1,874.99`. The other one, a space or an apostrophe
+        may split the thousands.
+    ImportSign:
+      type: string
+      enum: [MINUS, PLUS]
+      description: |
+        Which amounts of a signed column are money out: the ones with a minus sign (most accounts) or
+        the ones without (some credit cards list purchases that way).
+    ImportColumn:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 99
+      description: The column's place in `columns`, the first being 0.
+    ImportMapping:
+      type: object
+      required: [dateColumn, descriptionColumn]
+      description: |
+        What the columns hold. The amount is either in one signed column (`amountColumn` with
+        `moneyOut`) or in two (`debitColumn` for money out and `creditColumn` for money in): one of
+        the pairs, whole, or `400`. No column holds two things.
+      properties:
+        dateColumn:
+          $ref: '#/components/schemas/ImportColumn'
+        descriptionColumn:
+          $ref: '#/components/schemas/ImportColumn'
+        amountColumn:
+          $ref: '#/components/schemas/ImportColumn'
+        moneyOut:
+          $ref: '#/components/schemas/ImportSign'
+        debitColumn:
+          $ref: '#/components/schemas/ImportColumn'
+        creditColumn:
+          $ref: '#/components/schemas/ImportColumn'
+        categoryColumn:
+          $ref: '#/components/schemas/ImportColumn'
+        dateFormat:
+          $ref: '#/components/schemas/ImportDateFormat'
+          description: |
+            Left out of a request, it is guessed: the format that reads the most dates of the column,
+            the day first when that does not tell. Always in a response.
+        decimalSeparator:
+          $ref: '#/components/schemas/ImportDecimalSeparator'
+          description: |
+            Left out of a request, it is guessed: the one that reads the most amounts, or the one that
+            goes with the file's separator when that does not tell. Always in a response.
+    ImportRowState:
+      type: string
+      enum: [NEW, IMPORTED_BEFORE, LOOKS_RECORDED, UNREADABLE]
+      description: |
+        - `NEW`: nothing like it is in the account.
+        - `IMPORTED_BEFORE`: an earlier import recorded this row in this account, so it is skipped,
+          even if its transaction was edited or reversed since.
+        - `LOOKS_RECORDED`: `looksLike`, a transaction already in the account, moved the same amount
+          in the same direction at most 3 days apart. Left out unless the user puts it back.
+        - `UNREADABLE`: `problem` says why it cannot be recorded. The other rows still can.
+    ImportRowProblem:
+      type: string
+      enum: [COLUMNS, DATE, DESCRIPTION, AMOUNT, ZERO_AMOUNT]
+      description: |
+        Why a row cannot be read: `COLUMNS` it does not have as many cells as there are columns (a
+        bank's total at the end, for instance); `DATE` its date is not one, or not in the mapping's
+        format; `DESCRIPTION` it has none; `AMOUNT` its amount is missing, is not one, has more than
+        two decimals or is in both columns; `ZERO_AMOUNT` no money moved.
+    ImportRow:
+      type: object
+      required: [line, state]
+      description: |
+        A row of the file as the mapping reads it. Every property but `line`, `state` and `problem` is
+        absent from an `UNREADABLE` one.
+      properties:
+        line:
+          type: integer
+          format: int32
+          description: The line of the file the row starts on, the first being 1. It identifies the row.
+          example: 2
+        state:
+          $ref: '#/components/schemas/ImportRowState'
+        problem:
+          $ref: '#/components/schemas/ImportRowProblem'
+        occurredOn:
+          type: string
+          format: date
+        description:
+          type: string
+          description: At most 200 characters, as in any transaction; a longer one is cut there.
+        type:
+          $ref: '#/components/schemas/TransactionType'
+          description: '`EXPENSE` for money out, `INCOME` for money in; never `TRANSFER`.'
+        amount:
+          $ref: '#/components/schemas/Money'
+          description: How much moved, above zero; `type` says in which direction.
+        categoryId:
+          type: string
+          format: uuid
+          description: |
+            The suggested category, active and of the row's type: the one the category column names, in
+            English, in Portuguese or as the user typed it, else the one the user chose for the same
+            description in an earlier import. Absent when there is none.
+        looksLike:
+          $ref: '#/components/schemas/ImportLookalike'
+    ImportLookalike:
+      type: object
+      required: [transactionId, occurredOn, description]
+      description: The transaction a `LOOKS_RECORDED` row looks like, the closest in days when there are more.
+      properties:
+        transactionId:
+          type: string
+          format: uuid
+        occurredOn:
+          type: string
+          format: date
+        description:
+          type: string
+        originKind:
+          $ref: '#/components/schemas/TransactionOriginKind'
+          description: Absent when the user added it by hand.
+    StatementImport:
+      type: object
+      required: [id, accountId, encoding, separator, columns, rowCount, firstRows, createdAt]
+      description: A bank statement uploaded into an account and not recorded.
+      properties:
+        id:
+          type: string
+          format: uuid
+        accountId:
+          type: string
+          format: uuid
+        encoding:
+          $ref: '#/components/schemas/ImportEncoding'
+        separator:
+          $ref: '#/components/schemas/ImportSeparator'
+        columns:
+          type: array
+          description: The column names, as the file has them. One may be empty or repeated.
+          items:
+            type: string
+          example: [Data Mov., Data Valor, Descrição, Débito, Crédito, Saldo]
+        rowCount:
+          type: integer
+          format: int32
+          description: How many rows there are under the column names, blank lines left out.
+          example: 48
+        firstRows:
+          type: array
+          description: The cells of the first rows, at most 5, as the file has them.
+          items:
+            type: array
+            items:
+              type: string
+        mapping:
+          $ref: '#/components/schemas/ImportMapping'
+        rows:
+          type: array
+          description: Every row, in the file's order. Absent until the columns are mapped.
+          items:
+            $ref: '#/components/schemas/ImportRow'
+        createdAt:
+          type: string
+          format: date-time
     Problem:
       type: object
       description: RFC 9457 problem details, plus a stable `code` that clients can rely on.

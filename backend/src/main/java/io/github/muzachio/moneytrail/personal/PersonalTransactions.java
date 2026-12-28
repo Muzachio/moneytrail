@@ -40,6 +40,14 @@ public interface PersonalTransactions {
     void check(UUID userId, NewTransaction transaction, Set<UUID> mayBeArchived);
 
     /**
+     * Refuses an account that no new transaction of the person's could use, with the exceptions of
+     * {@link #record} ({@code account_not_found}, {@code account_from_group}, {@code
+     * account_archived}): for a module that takes an account before it has any transaction, such as an
+     * import's file. In the caller's transaction too.
+     */
+    void checkAccount(UUID userId, UUID accountId);
+
+    /**
      * The transactions of the person's recorded from these sources that are still in effect, edited
      * or not: for each, its version in effect, the one no reversal has taken back. A transaction that
      * was reversed is left out, and so is a source that recorded none in the person's ledger. A
