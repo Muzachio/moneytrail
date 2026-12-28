@@ -5,7 +5,6 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.session.autoconfigure.DefaultCookieSerializerCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -13,6 +12,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.session.web.http.CookieSerializer;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -34,16 +34,17 @@ class SecurityConfiguration {
      * no Domain, so no other subdomain can set or read it. Set here rather than through
      * {@code server.servlet.session.cookie.*}, which Spring Boot only applies with an embedded
      * server: the tests' mock servlet context would otherwise get a plain {@code SESSION} cookie.
+     * The health check does not see it ({@link SessionCookieSerializer}).
      */
     @Bean
-    DefaultCookieSerializerCustomizer sessionCookie() {
-        return cookie -> {
-            cookie.setCookieName("__Host-SESSION");
-            cookie.setCookiePath("/");
-            cookie.setUseHttpOnlyCookie(true);
-            cookie.setUseSecureCookie(true);
-            cookie.setSameSite("Lax");
-        };
+    CookieSerializer sessionCookie() {
+        SessionCookieSerializer cookie = new SessionCookieSerializer();
+        cookie.setCookieName("__Host-SESSION");
+        cookie.setCookiePath("/");
+        cookie.setUseHttpOnlyCookie(true);
+        cookie.setUseSecureCookie(true);
+        cookie.setSameSite("Lax");
+        return cookie;
     }
 
     @Bean
@@ -63,7 +64,10 @@ class SecurityConfiguration {
         }
 
         http.authorizeHttpRequests(requests -> requests.requestMatchers(
-                                "/v1/health", "/actuator/health", "/actuator/health/**", "/error")
+                                SessionCookieSerializer.HEALTH_PATH,
+                                "/actuator/health",
+                                "/actuator/health/**",
+                                "/error")
                         .permitAll()
                         .anyRequest()
                         .authenticated())

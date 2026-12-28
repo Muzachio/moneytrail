@@ -5,13 +5,13 @@ import { cn } from '@/lib/utils'
 
 export function ApiStatus() {
   const { t } = useTranslation()
-  const { data, isPending } = useApiHealth()
+  const health = useApiHealth()
 
-  if (isPending) {
+  if (health === 'checking') {
     return <Badge variant="outline">{t('apiStatus.checking')}</Badge>
   }
 
-  const online = data?.status === 'UP'
+  const online = health === 'online'
   return (
     <Badge variant={online ? 'secondary' : 'destructive'}>
       <span

@@ -37,10 +37,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ env.SHA }}
+          # The whole history: the next steps compare this commit with the one that is running.
+          fetch-depth: 0
+
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+        with:
+          version: 0.5.38
+
+      # Replacing the only machine takes the API down for about 30 seconds, so a push that changes
+      # nothing in it leaves the machine alone (#168). The comparison is with the commit that is
+      # running (its image's tag), not the previous one, so whatever a failed or skipped deploy left
+      # behind still goes out. The paths are what the image is built from (.dockerignore), and
+      # backend/ also holds fly.toml. When in doubt it deploys, and re-running all the jobs of a
+      # run always does, which is how to get Ubuntu's security updates without a change.
+      - name: Check whether the API changed
+        id: api
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: |
+          flyctl machines list --app moneytrail-api --json > "$RUNNER_TEMP/machines.json"
+          running=$(jq --raw-output '[.[] | select(.config.metadata.fly_process_group == "api")
+            | select(.state == "started") | .image_ref.tag] | unique | join(" ")' "$RUNNER_TEMP/machines.json")
+          deploy=true
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
+            echo "This run was started again by hand: deploying."
+          elif ! git merge-base --is-ancestor "$running" "$SHA"; then
+            echo "The running version ('$running') is not an earlier commit of this one: deploying."
+          elif git diff --quiet "$running" "$SHA" -- api backend .dockerignore; then
+            echo "Nothing in the API changed since $running, which is running: leaving it alone."
+            deploy=false
+          else
+            echo "The API changed since $running: deploying."
+          fi
+          echo "deploy=$deploy" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.api.outputs.deploy == 'true'
 
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.api.outputs.deploy == 'true'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -49,10 +84,12 @@ jobs:
       # As in CI: a new date makes the runtime stage's apt-get upgrade run again (backend/Dockerfile).
       - name: Get today's date
         id: today
+        if: steps.api.outputs.deploy == 'true'
         run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
 
       # Tagged with the commit, so every deploy points at exactly one commit.
       - name: Build and push the image
+        if: steps.api.outputs.deploy == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -66,6 +103,7 @@ jobs:
       # The image is rebuilt here (with the Ubuntu updates of today), so the one that will run
       # is scanned too. Same pin and rules as the CI job (CVE-2026-33634).
       - name: Scan the image that will run
+        if: steps.api.outputs.deploy == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:${{ env.SHA }}
@@ -73,11 +111,7 @@ jobs:
           scanners: vuln
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: '1'
-
-      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
-        with:
-          version: 0.5.38
+          exit-code: "1"
 
       # Every flyctl deploy first runs fly.toml's release_command: the new image applies the
       # database migrations with the app's own Flyway (ADR-0009). If that fails, no machine is
@@ -87,6 +121,7 @@ jobs:
       # later ones update the existing machines (--update-only). --ha=false: one machine, not a
       # costly standby.
       - name: Deploy to Fly.io
+        if: steps.api.outputs.deploy == 'true'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: |
@@ -99,6 +134,7 @@ jobs:
             flyctl deploy --config backend/fly.toml --image "$IMAGE:$SHA" --update-only --wait-timeout 5m
           fi
 
+      # Also when the API was left alone: the frontend is not published on top of a broken one.
       - name: Smoke test the API
         run: |
           curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors \
