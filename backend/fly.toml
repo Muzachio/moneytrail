@@ -3,6 +3,9 @@
 app = "moneytrail-api"
 # Frankfurt, next to the Neon database (AWS eu-central-1): every request runs several queries.
 primary_region = "fra"
+# Room for a peak: without swap a full machine got stuck, and Fly.io does not restart it (#178,
+# docs/deploy.md). Slower than memory, so the heap limit below must fit without it.
+swap_size_mb = 512
 
 [env]
   MONEYTRAIL_APP_URL = "https://moneytrail.muzachio.dev"
@@ -10,9 +13,12 @@ primary_region = "fra"
   # Grafana Cloud stack in EU Germany. The Authorization header is the Fly secret
   # GRAFANA_OTLP_AUTHORIZATION (docs/deploy.md).
   GRAFANA_OTLP_ENDPOINT = "https://otlp-gateway-prod-eu-west-4.grafana.net/otlp"
-  # Sized for a 512 MB machine: a smaller heap share leaves room for metaspace, threads and the
-  # OS, the serial collector needs the least memory of its own, and threads get smaller stacks.
-  JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=60 -XX:+UseSerialGC -Xss512k -XX:+ExitOnOutOfMemoryError"
+  # Sized for a 512 MB machine, 461 MB of which the app can use. Java takes about 238 MB outside the
+  # heap (metaspace, compiled code, threads; measured on 2026-12-28), so the heap gets at most 35%,
+  # 161 MB, and about 60 MB stay for Linux. At 60% the two added up to more than the machine has.
+  # The serial collector needs the least memory of its own, and threads get smaller stacks. A full
+  # heap makes the app exit, and Fly.io starts it again.
+  JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=35 -XX:+UseSerialGC -Xss512k -XX:+ExitOnOutOfMemoryError"
 
 # Database migrations (ADR-0009). On every deploy, before any machine runs the new image, Fly.io
 # starts a temporary machine from it, the size of the api machine, with the app's secrets and
