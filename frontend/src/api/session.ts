@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiBaseUrl, withCookies } from './client'
 import { csrfHeaders } from './csrf'
+import { deployRetries } from './deployRetries'
 import type { components } from './schema'
 
 export type CurrentUser = components['schemas']['CurrentUser']
 
-const currentUserKey = ['current-user'] as const
+export const currentUserKey = ['current-user'] as const
 
 /** Starts Google sign-in: a full page navigation, because Google's page cannot load in a fetch. */
 export const signInUrl = new URL('/oauth2/authorization/google', apiBaseUrl)
@@ -27,7 +28,7 @@ export function useCurrentUser() {
       }
       return data
     },
-    retry: false,
+    ...deployRetries,
   })
 }
 

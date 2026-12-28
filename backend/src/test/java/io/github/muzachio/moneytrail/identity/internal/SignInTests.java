@@ -2,13 +2,18 @@ package io.github.muzachio.moneytrail.identity.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.zaxxer.hikari.HikariDataSource;
 import io.github.muzachio.moneytrail.PostgresIntegrationTest;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -45,6 +50,9 @@ class SignInTests extends PostgresIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Test
     void signInRedirectsToGoogleWithPkceStateAndNonce() {
@@ -104,6 +112,38 @@ class SignInTests extends PostgresIntegrationTest {
         body.extractingPath("$.email").isEqualTo(account.getEmail());
         body.extractingPath("$.name").isEqualTo("Ana Teste");
         body.extractingPath("$.avatarUrl").isEqualTo(account.getPicture());
+    }
+
+    /**
+     * The app checks the health every 30 seconds with its session cookie. Loading that session would
+     * wake Neon and show a database problem as an API that is down (#168). With every pooled
+     * connection taken, a request that needs the database waits for one and fails.
+     */
+    @Test
+    void healthCheckWithASessionCookieNeedsNoDatabase() throws SQLException {
+        OidcUser account = TestUsers.googleAccount("Ana Teste", true);
+        UUID userId = users.signIn(SignInProfile.of("google", account));
+        Cookie session = sessionCookieFor(userId, account);
+        int poolSize = dataSource.unwrap(HikariDataSource.class).getMaximumPoolSize();
+        List<Connection> taken = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < poolSize; i++) {
+                taken.add(dataSource.getConnection());
+            }
+
+            MvcTestResult health = mvc.get().uri("/v1/health").cookie(session).exchange();
+
+            assertThat(health).hasStatusOk();
+            // Ignoring the session must not end it: no answer that clears the cookie.
+            assertThat(health.getResponse().getHeaders(HttpHeaders.SET_COOKIE))
+                    .noneMatch(header -> header.startsWith(SESSION_COOKIE + "="));
+        } finally {
+            for (Connection connection : taken) {
+                connection.close();
+            }
+        }
+        assertThat(mvc.get().uri("/v1/me").cookie(session)).hasStatusOk();
     }
 
     @Test

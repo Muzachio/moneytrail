@@ -16,7 +16,8 @@ typed straight into Fly.io, GitHub or Cloudflare; they never go into this reposi
 
 ## What a deploy does
 
-Every push to `main` runs CI. When CI passes, `.github/workflows/deploy.yml`:
+Every push to `main` runs CI. When CI passes, `.github/workflows/deploy.yml` first checks whether
+the API [changed](#when-the-api-is-deployed). If it did not, steps 1 to 3 are skipped:
 
 1. builds the backend image and pushes `ghcr.io/muzachio/moneytrail-api:<commit>`;
 2. scans that image with Trivy (fails on fixable HIGH/CRITICAL);
@@ -35,6 +36,25 @@ A failed run can be re-run from the Actions tab once the cause is fixed. When th
 succeeds, the deploy log only says so; when it fails, flyctl tries to add its last 100 log lines.
 Either way, Flyway's own lines (`Successfully applied …`, or `Schema … is up to date`) are in
 `fly logs --app moneytrail-api` and in Grafana.
+
+### When the API is deployed
+
+The API runs on one machine, which stops before the new version starts: a deploy leaves the API
+without an answer for about 30 seconds (27 on 2026-12-24, most of it Spring Boot starting). A second
+machine during the deploy would avoid that, for a higher bill. Instead:
+
+- **Only a push that changes the API replaces the machine.** The workflow compares the pushed commit
+  with the one that is running, which is the tag of the machine's image, in what the image is built
+  from: `api/`, `backend/` (with `fly.toml`) and `.dockerignore`. A push that changes nothing there
+  only publishes the frontend. What a failed deploy left behind goes out with the next push, whatever
+  that one changes.
+- **The app waits it out.** It tries for 32 seconds before it says that the API is offline, and
+  goes on checking every 30 seconds after that, so it recovers without a reload.
+
+**To force a deploy**, open the last run of the Deploy workflow in the Actions tab and choose
+**Re-run all jobs**. Always the last one: an older run deploys its own, older commit. Ubuntu's
+security updates only reach production with a new image, so do this when CI's image scan reports a
+fixed vulnerability and no change to the API is about to be merged.
 
 ## Who can sign in
 
@@ -72,7 +92,8 @@ moneytrail-api`. Typing the value in the dashboard, rather than in `fly secrets 
 emails out of the shell history.
 
 Removing an email stops new sign-ins at once. A session the person already has ends after 30
-minutes without use. Their data stays until it is deleted by hand (export and deletion are M4).
+minutes without use; an app that is only left open does not count as use, since the health check
+does not touch the session. Their data stays until it is deleted by hand (export and deletion are M4).
 
 The secret must exist before a deploy that brings this rule for the first time, or nobody,
 the maintainer included, can sign in.
