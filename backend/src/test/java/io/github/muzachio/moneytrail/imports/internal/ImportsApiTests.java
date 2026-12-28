@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * POST /v1/imports, GET and DELETE /v1/imports/{id} and PUT /v1/imports/{id}/mapping (ADR-0021): a
  * statement is read, mapped and reviewed, and nothing is recorded. Every statement is invented.
  */
-class ImportsApiTests extends ImportsApiTest {
+class ImportsApiTests extends ImportsIntegrationTest {
 
     private static final Charset WINDOWS_1252 = Charset.forName("windows-1252");
     private static final String BYTE_ORDER_MARK = String.valueOf((char) 0xFEFF);

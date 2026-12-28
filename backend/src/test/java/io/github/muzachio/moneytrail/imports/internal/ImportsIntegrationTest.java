@@ -26,7 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** A user with two accounts and the requests of /v1/imports. Every statement is invented. */
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
-abstract class ImportsApiTest extends PostgresIntegrationTest {
+abstract class ImportsIntegrationTest extends PostgresIntegrationTest {
 
     static final String SIGNED = """
             {"dateColumn": 0, "descriptionColumn": 1, "amountColumn": 2, "moneyOut": "MINUS"}""";

@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
  * POST /v1/imports/{id}/confirm (ADR-0021): the chosen rows are recorded after the response, all or
  * none, each once. Every statement is invented.
  */
-class ConfirmImportApiTests extends ImportsApiTest {
+class ConfirmImportApiTests extends ImportsIntegrationTest {
 
     private static final String STATEMENT = """
             Date;Description;Amount
