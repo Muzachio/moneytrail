@@ -91,6 +91,11 @@ openApiGenerate {
     schemaMappings = mapOf(
         "TransactionsCsv" to "org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody",
     )
+    // A binary body, an uploaded statement (#147), comes as a stream the controller stops reading at
+    // 1 MB. As the default, Resource, it is read whole into memory first, however large it is.
+    typeMappings = mapOf(
+        "file" to "org.springframework.core.io.InputStreamResource",
+    )
     configOptions = mapOf(
         // The generator also writes converters from each enum's value in the spec, such as
         // groupBy=category, to its constant (CATEGORY). Under the application's package Spring finds

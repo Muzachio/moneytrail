@@ -126,11 +126,14 @@ migrations are applied.
 
 | Job | When | Log line |
 |---|---|---|
+| Resubmit the event publications not completed after 10 minutes | Every hour, on the hour | `Resubmitting 2 event publications not completed after PT10M`, only when there are any |
 | Delete the idempotency keys older than 24 hours | Every day at 03:00 UTC | `Deleted 12 idempotency keys older than PT24H` |
+| Record the recurring rules' occurrences due by today | Every day at 03:00 UTC | `Recorded the occurrences due by 2026-12-28 of 3 recurring rules; paused 0, failed 0` |
+| Delete the statements nobody finished importing in 7 days | Every day at 03:00 UTC | `Deleted 1 unfinished imports older than PT168H` |
 
-03:00 UTC is a minute in which the hourly cleanup of expired sessions (`cleanup-cron` in
-`application-prod.yml`) already wakes Neon's free compute, so the job never wakes it on its own.
-A key lives between 24 and 48 hours. To check it, counts only, in Neon's SQL editor; once the job
+The top of an hour is a minute in which the hourly cleanup of expired sessions (`cleanup-cron` in
+`application-prod.yml`) already wakes Neon's free compute, so no job ever wakes it on its own.
+An idempotency key lives between 24 and 48 hours. To check it, counts only, in Neon's SQL editor; once the job
 runs every day, `older_than_48_hours` is always 0:
 
 ```sql

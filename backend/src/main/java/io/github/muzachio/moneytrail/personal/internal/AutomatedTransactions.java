@@ -39,6 +39,11 @@ class AutomatedTransactions implements PersonalTransactions {
     }
 
     @Override
+    public void checkAccount(UUID userId, UUID accountId) {
+        transactions.checkAccount(userId, accountId);
+    }
+
+    @Override
     public Map<UUID, UUID> inEffect(UUID userId, TransactionOrigin.Kind kind, Collection<UUID> sourceIds) {
         return transactions.inEffect(userId, kind, sourceIds);
     }

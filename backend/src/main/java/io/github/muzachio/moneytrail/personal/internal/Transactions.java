@@ -98,6 +98,11 @@ class Transactions {
         checkUsable(movement, accountsOf(personalLedgers.ledgerOf(userId)), mayBeArchived);
     }
 
+    /** The checks of {@link #check} on an account alone, before there is any movement. */
+    void checkAccount(UUID userId, UUID accountId) {
+        checkAccount(accountId, PersonalLedgers.CURRENCY, accountsOf(personalLedgers.ledgerOf(userId)), Set.of());
+    }
+
     /**
      * The versions in effect of the transactions recorded from these sources (ADR-0018), with the
      * source of each. Every version of a transaction keeps its origin, so the entries recorded from a
