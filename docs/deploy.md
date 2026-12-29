@@ -8,7 +8,7 @@ typed straight into Fly.io, GitHub or Cloudflare; they never go into this reposi
 | Piece | Where | Address |
 |---|---|---|
 | App (frontend) | Cloudflare Pages project `moneytrail` (`moneytrail-63c.pages.dev`; `moneytrail.pages.dev` belongs to someone else) | https://moneytrail.muzachio.dev |
-| API (backend) | Fly.io app `moneytrail-api`, region `fra`, one `shared-cpu-1x` machine with 512 MB, which also runs the [scheduled jobs](#scheduled-jobs) | https://api.moneytrail.muzachio.dev |
+| API (backend) | Fly.io app `moneytrail-api`, region `fra`, one `shared-cpu-1x` machine with 512 MB and 512 MB of swap, which also runs the [scheduled jobs](#scheduled-jobs) | https://api.moneytrail.muzachio.dev |
 | Database | Neon project `moneytrail`, AWS Europe Central 1 (Frankfurt), Postgres 18, branch `production` | not public |
 | Images | `ghcr.io/muzachio/moneytrail-api`, public | |
 | DNS and domain | Cloudflare, zone `muzachio.dev` | |
@@ -55,6 +55,27 @@ machine during the deploy would avoid that, for a higher bill. Instead:
 **Re-run all jobs**. Always the last one: an older run deploys its own, older commit. Ubuntu's
 security updates only reach production with a new image, so do this when CI's image scan reports a
 fixed vulnerability and no change to the API is about to be merged.
+
+### When the API stays offline
+
+A deploy takes about 30 seconds. If the API is away for longer and no deploy is running, its machine
+may be stuck, as on 2026-12-28 (#178): `fly status --app moneytrail-api` still says `started`, but the
+check fails and `fly logs --app moneytrail-api` shows `timed out while connecting to your instance`.
+Fly.io starts the app again when it exits, but **not when its health check fails**: that only stops
+the traffic, so a stuck machine waits for someone. Look at its memory first, since a restart clears
+the evidence, and then restart it:
+
+```
+fly ssh console --app moneytrail-api -C "cat /proc/meminfo"   # no answer: it is stuck
+fly machine list --app moneytrail-api
+fly machine restart <machine id> --app moneytrail-api
+```
+
+In `/proc/meminfo`, `MemAvailable` is what is left, and `SwapTotal` less `SwapFree` is the swap in use.
+The history, also from before a restart, is in Fly.io's own Grafana (dashboard, **Metrics**). A little
+swap in use is fine. Swap that keeps growing, or `MemAvailable` near zero, means the machine is too
+small: the limits in `backend/fly.toml` were set for what the app used on 2026-12-28, and the next step
+is a 1 GB machine, which costs more (ADR-0008).
 
 ## Who can sign in
 
