@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExportQuery } from '@/api/transactions'
 import { i18n } from '@/i18n/i18n'
-import { emptyExport, mockApi } from '@/test/mockApi'
+import { mockApi } from '@/test/mockApi'
 import { OCTOBER_25, october } from '@/test/october'
 import { renderApp } from '@/test/renderApp'
 
@@ -18,6 +18,15 @@ const OCTOBER_FILE = [
   '2026-10-22,Expense,Dinner out,Food,Credit card,-27.50,EUR',
   '2026-10-21,Expense,Pharmacy,Health,Wallet,-12.90,EUR',
 ]
+
+/** Only the column names: what the API writes for a period without rows. */
+function emptyExport({ language }: ExportQuery) {
+  const columns =
+    language === 'pt-PT'
+      ? 'Data;Tipo;Descrição;Categoria;Conta;Valor;Moeda'
+      : 'Date,Type,Description,Category,Account,Amount,Currency'
+  return `${BYTE_ORDER_MARK}${columns}\r\n`
+}
 
 function octoberFile(query: ExportQuery) {
   return query.from === '2026-10-01'

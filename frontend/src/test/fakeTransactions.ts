@@ -7,6 +7,7 @@ import type {
   ReportGrouping,
   SpendingReport,
 } from '@/api/reports'
+import type { Money } from '@/lib/money'
 import type {
   MonthSummary,
   NewTransaction,
@@ -16,7 +17,7 @@ import type {
   TransactionDetail,
   TransactionPage,
 } from '@/api/transactions'
-import { addMonths } from '@/lib/dates'
+import { addMonths, apiToday, monthOf } from '@/lib/dates'
 
 /** Why the fake refuses a request, as the API's problem `code`. */
 export class Refused extends Error {
@@ -29,6 +30,9 @@ export class Refused extends Error {
     this.code = code
   }
 }
+
+/** What a transaction was recorded from, when it was not typed. */
+type Link = Pick<Transaction, 'origin' | 'group'>
 
 type Query = {
   month?: string
@@ -45,8 +49,9 @@ type ReportQuery = { from?: string; to?: string; groupBy?: ReportGrouping }
 /**
  * The transactions of the in-memory API, with the rules of the real one that the pages rely on:
  * every version is kept, a reversal marks its version `reversed` and adds to the trail, the list
- * leaves reversed versions out, and archived accounts and categories cannot be used by a new
- * transaction, but a correction may keep the ones it replaces.
+ * leaves reversed versions out, archived accounts and categories cannot be used by a new
+ * transaction, but a correction may keep the ones it replaces, and what is recorded or reversed
+ * moves the balance of its accounts. The balances given with the seed already count the seed.
  */
 export function fakeTransactions(
   seed: Transaction[],
@@ -87,11 +92,26 @@ export function fakeTransactions(
     const plus = transaction.amount
     const minus = { ...plus, amountMinor: -plus.amountMinor }
     switch (transaction.type) {
-      case 'EXPENSE':
+      case 'EXPENSE': {
+        // Paid for others in a group too: the rest of what left the account is owed by them.
+        const { paid = plus, groupAccountId } = transaction.group ?? {}
+        const owed = paid.amountMinor - plus.amountMinor
         return [
           { accountId: transaction.categoryId!, amount: plus },
-          { accountId: transaction.accountId!, amount: minus },
+          ...(groupAccountId !== undefined && owed > 0
+            ? [
+                {
+                  accountId: groupAccountId,
+                  amount: { ...plus, amountMinor: owed },
+                },
+              ]
+            : []),
+          {
+            accountId: transaction.accountId!,
+            amount: { ...paid, amountMinor: -paid.amountMinor },
+          },
         ]
+      }
       case 'INCOME':
         return [
           { accountId: transaction.categoryId!, amount: minus },
@@ -102,6 +122,22 @@ export function fakeTransactions(
           { accountId: transaction.toAccountId!, amount: plus },
           { accountId: transaction.fromAccountId!, amount: minus },
         ]
+    }
+  }
+
+  /** Adds what a version moved to its accounts, or takes it back with `times` -1. */
+  function move(transaction: Transaction, times: 1 | -1) {
+    const thisMonth = transaction.occurredOn.startsWith(monthOf(apiToday()))
+    for (const { accountId, amount } of postings(transaction)) {
+      const account = accounts.find(({ id }) => id === accountId)
+      // The other postings are the category's.
+      if (account !== undefined) {
+        const moved = times * amount.amountMinor
+        account.balance = add(account.balance, moved)
+        if (thisMonth) {
+          account.changeThisMonth = add(account.changeThisMonth, moved)
+        }
+      }
     }
   }
 
@@ -161,7 +197,7 @@ export function fakeTransactions(
     }
   }
 
-  function version(body: NewTransaction, edited: boolean): Transaction {
+  function version(body: NewTransaction & Link, edited: boolean): Transaction {
     return {
       ...body,
       description: body.description.trim(),
@@ -178,11 +214,14 @@ export function fakeTransactions(
     origin?: Transaction['origin'],
   ): Transaction {
     check(body)
-    const transaction = {
-      ...version(body, false),
-      ...(origin !== undefined && { origin }),
-    }
+    return post({ ...body, ...(origin !== undefined && { origin }) })
+  }
+
+  /** Records without the checks: a share of a group is recorded whatever its category became. */
+  function post(body: NewTransaction & Link): Transaction {
+    const transaction = version(body, false)
     versions.push(transaction)
+    move(transaction, 1)
     trails.set(transaction.id, [
       {
         entryId: transaction.id,
@@ -200,11 +239,24 @@ export function fakeTransactions(
     if (reversed.reversed) {
       throw new Refused(409, 'transaction_already_reversed')
     }
-    if (replacement !== undefined) {
-      check(replacement, reversed)
+    if (replacement === undefined) {
+      return correct(id)
     }
+    check(replacement, reversed)
+    // As the API: a correction keeps where the transaction came from, such as its receipt.
+    const { origin } = reversed
+    return correct(id, {
+      ...replacement,
+      ...(origin !== undefined && { origin }),
+    })
+  }
+
+  /** Reverses a version, and records `replacement` in its place when there is one. */
+  function correct(id: string, replacement?: NewTransaction & Link) {
+    const reversed = find(id)
     const trail = trailOf(id)
     reversed.reversed = true
+    move(reversed, -1)
     trail.push({
       entryId: newId(),
       action: 'REVERSED',
@@ -216,12 +268,9 @@ export function fakeTransactions(
     if (replacement === undefined) {
       return detail(id)
     }
-    // As the API: a correction keeps where the transaction came from, such as its receipt.
-    const correction = {
-      ...version(replacement, true),
-      ...(reversed.origin !== undefined && { origin: reversed.origin }),
-    }
+    const correction = version(replacement, true)
     versions.push(correction)
+    move(correction, 1)
     trail.push({
       entryId: correction.id,
       action: 'CORRECTED',
@@ -232,8 +281,24 @@ export function fakeTransactions(
     return detail(correction.id)
   }
 
+  /** A share of a group moves to another of the person's accounts (#94), as a correction of it. */
+  function changeAccount(id: string, accountId: string) {
+    const transaction = find(id)
+    const { group } = transaction
+    if (group === undefined) {
+      throw new Refused(422, 'account_change_refused')
+    }
+    const field =
+      transaction.type !== 'TRANSFER'
+        ? 'accountId'
+        : transaction.fromAccountId === group.groupAccountId
+          ? 'toAccountId'
+          : 'fromAccountId'
+    return correct(id, { ...transaction, [field]: accountId })
+  }
+
   function list({
-    month = '2026-10',
+    month = monthOf(apiToday()),
     type,
     accountId,
     categoryId,
@@ -249,18 +314,13 @@ export function fakeTransactions(
           transaction.occurredOn.startsWith(month) &&
           (type === undefined || transaction.type === type) &&
           (accountId === undefined ||
-            [
-              transaction.accountId,
-              transaction.fromAccountId,
-              transaction.toAccountId,
-            ].includes(accountId)) &&
+            postings(transaction).some(
+              (posting) => posting.accountId === accountId,
+            )) &&
           (categoryId === undefined || transaction.categoryId === categoryId) &&
           transaction.description.toLowerCase().includes(needle),
       )
-      .sort(
-        (a, b) =>
-          b.occurredOn.localeCompare(a.occurredOn) || b.id.localeCompare(a.id),
-      )
+      .sort(newestFirst)
     const start = cursor === undefined ? 0 : Number(cursor)
     const items = matching.slice(start, start + limit)
     const next = start + limit
@@ -351,31 +411,14 @@ export function fakeTransactions(
           .filter((account) => account.type === type)
           .map((account) => account.id),
       )
-      let change = 0
-      for (const transaction of versions) {
-        if (
-          transaction.reversed ||
-          transaction.occurredOn < from ||
-          transaction.occurredOn > to
-        ) {
-          continue
-        }
-        const amount = transaction.amount.amountMinor
-        const into =
-          transaction.type === 'TRANSFER'
-            ? transaction.toAccountId
-            : transaction.type === 'INCOME'
-              ? transaction.accountId
-              : undefined
-        const outOf =
-          transaction.type === 'TRANSFER'
-            ? transaction.fromAccountId
-            : transaction.type === 'EXPENSE'
-              ? transaction.accountId
-              : undefined
-        if (into !== undefined && ids.has(into)) change += amount
-        if (outOf !== undefined && ids.has(outOf)) change -= amount
-      }
+      const change = versions
+        .filter(
+          ({ reversed, occurredOn }) =>
+            !reversed && occurredOn >= from && occurredOn <= to,
+        )
+        .flatMap(postings)
+        .filter(({ accountId }) => ids.has(accountId))
+        .reduce((sum, { amount }) => sum + amount.amountMinor, 0)
       return { amountMinor: change, currency: 'EUR' }
     }
     const invested = changeOf('INVESTMENT')
@@ -394,14 +437,30 @@ export function fakeTransactions(
 
   return {
     versions,
+    /** The version in effect of each transaction, newest first. */
+    inEffect: () =>
+      versions.filter(({ reversed }) => !reversed).sort(newestFirst),
+    postings,
     detail,
     check,
     record,
+    post,
     reverse,
+    correct,
+    changeAccount,
     list,
     report,
     allocation,
   }
+}
+
+/** The last recorded first within a day, as the API lists them. */
+function newestFirst(a: Transaction, b: Transaction) {
+  return b.occurredOn.localeCompare(a.occurredOn) || b.id.localeCompare(a.id)
+}
+
+export function add(money: Money, amountMinor: number): Money {
+  return { ...money, amountMinor: money.amountMinor + amountMinor }
 }
 
 function summary(transactions: Transaction[]): MonthSummary {
