@@ -1,9 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n/i18n'
-import { testExpense, testSettlement } from '@/test/fakeGroupExpenses'
-import { testGroup, testMember, type TestGroup } from '@/test/fakeGroups'
-import { testActivity } from '@/test/fakeSettlements'
+import { testExpense, testSettlement } from '@/demo/api/fakeGroupExpenses'
+import { testGroup, testMember, type TestGroup } from '@/demo/api/fakeGroups'
+import { testActivity } from '@/demo/api/fakeSettlements'
 import { mockApi, testUser } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 

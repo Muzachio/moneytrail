@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n/i18n'
 import { CameraError } from '@/lib/camera'
-import type { TestMerchant } from '@/test/fakeReceipts'
+import type { TestMerchant } from '@/demo/api/fakeReceipts'
 import { mockApi } from '@/test/mockApi'
 import { OCTOBER_25, october } from '@/test/october'
 import {

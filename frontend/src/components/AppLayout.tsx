@@ -15,6 +15,8 @@ import type {
 import { PhoneReceiptScanner } from '@/components/receipts/PhoneReceiptScanner'
 import { TransactionDialog } from '@/components/transactions/TransactionDialog'
 import { Button } from '@/components/ui/button'
+import { DemoBanner } from '@/demo/DemoBanner'
+import { useDemo } from '@/demo/mode'
 import { returningFromSignIn } from '@/lib/invites'
 import { useWideScreen } from '@/lib/useWideScreen'
 import { cn } from '@/lib/utils'
@@ -30,6 +32,7 @@ const navItems = [
 
 export function AppLayout() {
   const { t } = useTranslation()
+  const demo = useDemo()
   const location = useLocation()
   const currentUser = useCurrentUser()
   // On a phone the navigation and the new-transaction button move to the bottom tabs, as in the
@@ -65,7 +68,7 @@ export function AppLayout() {
 
   // Google sign-in always comes back to `/` (or `/?sign-in=not-invited`); when it started on the
   // join page, the person goes on to it, with the outcome, to see the group they were invited to.
-  if (returningFromSignIn()) {
+  if (!demo && returningFromSignIn()) {
     return (
       <Navigate to={{ pathname: '/join', search: location.search }} replace />
     )
@@ -78,6 +81,7 @@ export function AppLayout() {
 
   return (
     <div className="min-h-svh">
+      {demo && <DemoBanner />}
       <header className="border-b bg-background">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3 sm:px-6">
           <NavLink
@@ -119,7 +123,7 @@ export function AppLayout() {
                 {t('transactions.new')}
               </Button>
             )}
-            <ApiStatus />
+            {!demo && <ApiStatus />}
             {user && <AccountMenu user={user} />}
           </div>
         </div>
@@ -133,7 +137,7 @@ export function AppLayout() {
       >
         {user ? (
           <>
-            <InstallPrompt />
+            {!demo && <InstallPrompt />}
             <Outlet context={outletContext} />
           </>
         ) : currentUser.isError ? (

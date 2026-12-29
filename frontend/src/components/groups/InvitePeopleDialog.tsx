@@ -21,6 +21,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { useDemo } from '@/demo/mode'
 import { formatShortDate, isToday } from '@/lib/dates'
 import { returnFocus } from '@/lib/focus'
 import { apiErrorMessage } from '@/lib/forms'
@@ -43,6 +44,7 @@ export function InvitePeopleDialog({
   returnFocusTo?: HTMLElement | null
 }) {
   const { t } = useTranslation()
+  const demo = useDemo()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -58,7 +60,13 @@ export function InvitePeopleDialog({
           </DialogDescription>
         </DialogHeader>
         {/* Inside the content: a link is shown once, so closing the dialog forgets it. */}
-        <InvitePeople groupId={group.id} groupName={group.name} />
+        {demo ? (
+          <p className="px-6 pt-3.5 pb-6 text-foreground/75">
+            {t('demo.invites')}
+          </p>
+        ) : (
+          <InvitePeople groupId={group.id} groupName={group.name} />
+        )}
       </DialogContent>
     </Dialog>
   )

@@ -441,6 +441,7 @@ export function fakeTransactions(
     inEffect: () =>
       versions.filter(({ reversed }) => !reversed).sort(newestFirst),
     postings,
+    move,
     detail,
     check,
     record,

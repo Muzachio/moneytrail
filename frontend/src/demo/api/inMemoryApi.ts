@@ -36,7 +36,7 @@ import { fakeReceipts, type TestMerchant } from './fakeReceipts'
 import { fakeRecurring, type TestRule } from './fakeRecurring'
 import { fakeTransactions, Refused } from './fakeTransactions'
 
-/** An invented user for tests. */
+/** The invented user of the tests and the demo. */
 export const testUser: CurrentUser = {
   id: '0199f0a2-7c3e-7d4b-9c1a-2b3c4d5e6f70',
   email: 'ana.teste@example.com',
@@ -165,8 +165,8 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
  * group in their own transactions. The money-moving requests need an Idempotency-Key and replay
  * their first answer.
  *
- * It knows nothing of Vitest: `mockApi` puts it behind the app's API client in the tests. Returns
- * `request`, which answers one request, and its state.
+ * The demo runs on it (`openDemo`, ADR-0023), and so do the component tests, where `mockApi` puts it
+ * behind the app's API client. Returns `request`, which answers one request, and its state.
  */
 export function inMemoryApi({
   user = testUser,

@@ -13,6 +13,10 @@ automation of M3 (receipt QR scanning, recurring transactions, budgets with aler
 imports, [ADR-0018](adr/0018-automated-transactions.md) to
 [ADR-0022](adr/0022-push-notifications.md)).
 
+Anyone can try the app at `/demo`, on invented data and without an account. It runs in the browser
+alone: the same pages, with an in-memory API in place of this one
+([ADR-0023](adr/0023-demo-in-the-browser.md)).
+
 ```mermaid
 flowchart LR
     U[Browser / PWA] -->|HTTPS| FE[React SPA<br/>Cloudflare Pages]
@@ -762,7 +766,7 @@ the first transaction and then does nothing instead of failing the sign-in.
 | Persistence | Testcontainers | Triggers, constraints, idempotency, cross-tenant authorization |
 | Concurrency | `ExecutorService` against a real DB | N parallel expenses on the same account → final balance exact, no deadlocks |
 | API / E2E | MockMvc / `RestTestClient` | Full flows: sign in → create account → expense → group split → settle |
-| Frontend | Vitest + Testing Library, Playwright for one smoke flow | |
+| Frontend | Vitest + Testing Library, Playwright for one smoke flow | The app's pages on an in-memory API, the one the demo uses ([ADR-0023](adr/0023-demo-in-the-browser.md)) |
 | Load | k6 | p95 targets from the product spec |
 
 ## Environments

@@ -10,6 +10,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from '@/components/ui/popover'
+import { useDemo } from '@/demo/mode'
 
 /**
  * The signed-in person: a panel with their name, the language toggle and sign-out, opened by their
@@ -18,6 +19,7 @@ import {
  */
 export function AccountMenu({ user }: { user: CurrentUser }) {
   const { t } = useTranslation()
+  const demo = useDemo()
   const signOut = useSignOut()
   const languageLabel = useId()
 
@@ -41,15 +43,28 @@ export function AccountMenu({ user }: { user: CurrentUser }) {
           </span>
           <LanguageToggle aria-labelledby={languageLabel} />
         </div>
-        <Button
-          variant="ghost"
-          className="justify-start"
-          onClick={() => signOut.mutate()}
-          disabled={signOut.isPending}
-        >
-          <LogOut aria-hidden />
-          {t('accountMenu.signOut')}
-        </Button>
+        {demo ? (
+          <>
+            <p className="text-muted-foreground">{t('demo.language')}</p>
+            {/* Nobody is signed in here, and a real session of this browser must go on. */}
+            <Button asChild variant="ghost" className="justify-start">
+              <a href="/">
+                <LogOut aria-hidden />
+                {t('demo.leave')}
+              </a>
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="ghost"
+            className="justify-start"
+            onClick={() => signOut.mutate()}
+            disabled={signOut.isPending}
+          >
+            <LogOut aria-hidden />
+            {t('accountMenu.signOut')}
+          </Button>
+        )}
       </PopoverContent>
     </Popover>
   )

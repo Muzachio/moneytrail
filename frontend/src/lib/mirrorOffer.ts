@@ -23,13 +23,18 @@ function isDismissed(groupId: string) {
   }
 }
 
-/** Keeps the offer away for this group, for good on this device. */
-export function dismissMirrorOffer(groupId: string) {
+/**
+ * Keeps the offer away for this group, for good on this device unless it is not to `remember` it, as
+ * in the demo, which starts again from the same data on every visit.
+ */
+export function dismissMirrorOffer(groupId: string, { remember = true } = {}) {
   dismissedNow.add(groupId)
-  try {
-    localStorage.setItem(storageKey(groupId), '1')
-  } catch {
-    // Storage blocked: the offer stays away for this visit only.
+  if (remember) {
+    try {
+      localStorage.setItem(storageKey(groupId), '1')
+    } catch {
+      // Storage blocked: the offer stays away for this visit only.
+    }
   }
   for (const listener of listeners) {
     listener()

@@ -44,12 +44,23 @@
     "notInvited": "For now, MoneyTrail is only open to invited people, and this Google account is not one of them. If you were invited, sign in with the Google account whose email address was invited.",
     "google": "Continue with Google",
     "scope": "We only receive your name, email address and profile photo.",
+    "demo": "Try the demo",
+    "demoHint": "With invented data, no account needed.",
     "history": "Edits never erase history: every change is kept.",
     "noTrackers": "No ads and no third-party trackers.",
     "install": "Install it on your phone like an app.",
     "license": "Open source under the MIT licence",
     "github": "View on GitHub",
     "privacy": "Privacy"
+  },
+  "demo": {
+    "label": "Demo",
+    "banner": "Demo with invented data. Nothing is saved.",
+    "leave": "Leave the demo",
+    "language": "Changing the language starts the demo over.",
+    "invites": "There is nobody to invite in the demo. In the app, you make a link here and send it to the people you want in the group.",
+    "loading": "Opening the demo…",
+    "loadFailed": "The demo could not be opened. Check your connection, update the app if it offers a new version, and reload the page."
   },
   "privacy": {
     "title": "Privacy",

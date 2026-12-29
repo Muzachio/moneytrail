@@ -12,7 +12,7 @@ import {
   type RequestInit,
   testUser,
 } from './inMemoryApi'
-import { OCTOBER_25, october } from './october'
+import { OCTOBER_25, october } from '@/test/october'
 
 /** What Ana records shows everywhere it does with the real API. */
 describe('inMemoryApi', () => {

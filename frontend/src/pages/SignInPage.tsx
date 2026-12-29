@@ -6,6 +6,7 @@ import { GoogleLogo } from '@/components/GoogleLogo'
 import { LanguageToggle } from '@/components/LanguageToggle'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
+import { demoPath } from '@/demo/mode'
 
 const points = [
   'signIn.history',
@@ -57,6 +58,14 @@ export function SignInPage() {
             <p className="text-center text-sm text-muted-foreground">
               {t('signIn.scope')}
             </p>
+          </div>
+
+          <div className="flex flex-col items-center gap-2 text-center text-sm text-muted-foreground">
+            <Button asChild variant="secondary" size="lg" className="h-11 px-5">
+              {/* A full page navigation, as the demo is another opening of the app (main.tsx). */}
+              <a href={demoPath}>{t('signIn.demo')}</a>
+            </Button>
+            <p>{t('signIn.demoHint')}</p>
           </div>
 
           <ul className="flex flex-col gap-2.5 px-2 text-sm text-muted-foreground">

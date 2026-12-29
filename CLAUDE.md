@@ -80,6 +80,9 @@ included, so private data must never reach a commit.
 - Authorization: another user's resources answer like an id that does not exist (`404`, or the
   `422 …_not_found` of a body or query id). `CrossTenantAuthorizationTests` reads `api/openapi.yaml`
   and fails until every id a request can carry has a case there: add one with each new endpoint.
+- A feature that people see goes into the demo too (ADR-0023): its paths in the in-memory API
+  (`frontend/src/demo/api`), which the component tests use as well, and some invented data in
+  `frontend/src/demo/demoData.ts`.
 - Run `./gradlew build` before declaring work done.
 
 ## Workflow
