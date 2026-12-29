@@ -64,6 +64,7 @@ Goal: an empty app deployed end to end, so every later feature ships on a workin
 - [x] CSV import: upload, column mapping, duplicate detection, confirmed asynchronously, report (#147)
 - [ ] Automation UI: receipt scanning, recurring transactions, budgets and CSV import, on desktop
   and phone (#140, #142, #145, #148)
+- [x] Demo: the app without an account, on invented data, in the browser alone (ADR-0023) (#186)
 - [ ] The maintainer and at least one friend using the automation for a month, and their feedback
   as issues (#149)
 - [ ] A real group (a trip, a shared house or dinners) using it for at least two weeks, with a

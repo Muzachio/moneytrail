@@ -44,12 +44,23 @@
     "notInvited": "Por agora, o MoneyTrail só está aberto a quem foi convidado, e esta conta Google não está entre os convidados. Se recebeste um convite, entra com a conta Google do endereço de email convidado.",
     "google": "Continuar com o Google",
     "scope": "Só recebemos o teu nome, endereço de email e foto de perfil.",
+    "demo": "Experimentar a demo",
+    "demoHint": "Com dados inventados e sem precisares de conta.",
     "history": "Editar nunca apaga o histórico: cada alteração fica registada.",
     "noTrackers": "Sem anúncios nem rastreadores de terceiros.",
     "install": "Instala-o no telemóvel como uma app.",
     "license": "Código aberto com licença MIT",
     "github": "Ver no GitHub",
     "privacy": "Privacidade"
+  },
+  "demo": {
+    "label": "Demo",
+    "banner": "Demo com dados inventados. Nada fica guardado.",
+    "leave": "Sair da demo",
+    "language": "Mudar o idioma recomeça a demo.",
+    "invites": "Na demo não há ninguém para convidar. Na app, crias aqui um link e envia-lo a quem quiseres no grupo.",
+    "loading": "A abrir a demo…",
+    "loadFailed": "Não foi possível abrir a demo. Verifica a ligação, atualiza a app se houver uma nova versão e recarrega a página."
   },
   "privacy": {
     "title": "Privacidade",

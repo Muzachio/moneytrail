@@ -1,8 +1,12 @@
 import { vi } from 'vitest'
 import { api } from '@/api/client'
 import type { Problem } from '@/api/problem'
-import type { FakeAnswer } from './fakeGroups'
-import { inMemoryApi, type Method, type RequestInit } from './inMemoryApi'
+import type { FakeAnswer } from '@/demo/api/fakeGroups'
+import {
+  inMemoryApi,
+  type Method,
+  type RequestInit,
+} from '@/demo/api/inMemoryApi'
 
 export {
   defaultCategories,
@@ -12,7 +16,7 @@ export {
   testId,
   testTransaction,
   testUser,
-} from './inMemoryApi'
+} from '@/demo/api/inMemoryApi'
 
 /** The answer as openapi-fetch gives it to the app. */
 function fetched({ status, data, code }: FakeAnswer) {

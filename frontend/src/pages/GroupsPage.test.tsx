@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n/i18n'
-import { testGroup, testMember } from '@/test/fakeGroups'
+import { testGroup, testMember } from '@/demo/api/fakeGroups'
 import { euros, mockApi, testUser } from '@/test/mockApi'
 import { onPhone } from '@/test/phone'
 import { renderApp } from '@/test/renderApp'

@@ -7,7 +7,7 @@ import {
   testMember,
   testToken,
   type TestInvite,
-} from '@/test/fakeGroups'
+} from '@/demo/api/fakeGroups'
 import { mockApi, testUser } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 

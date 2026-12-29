@@ -6,7 +6,7 @@ import {
   testToken,
   type TestGroup,
   type TestInvite,
-} from '@/test/fakeGroups'
+} from '@/demo/api/fakeGroups'
 import { euros, mockApi, testUser } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 

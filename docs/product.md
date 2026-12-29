@@ -69,6 +69,8 @@ would build it: immutable entries, idempotent writes, safe concurrency.
   imported before skipped, likely duplicates left for you to decide, all rows recorded or none. The
   file is deleted once imported, and after 7 days at most.
 - **CSV export** of your transactions, for a spreadsheet.
+- **Demo:** the app without an account, at `/demo`, with invented data that follows the current day.
+  It runs in the browser alone and starts again on every load.
 
 ### v0.4 (future): depth
 - Multi-currency accounts and expenses (ECB reference rates), reports in a base currency.

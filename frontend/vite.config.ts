@@ -57,6 +57,8 @@ export default defineConfig({
         // worker gets no runtime caching rules, so API calls (another origin in production, with
         // financial data) always go to the network as if it were not there.
         globPatterns: ['**/*.{js,css,html,woff2,svg,png,ico}'],
+        // The demo's code and data stay out (ADR-0023): nobody who uses the app needs them.
+        globIgnores: ['**/openDemo-*.js'],
         // What the service worker does with a push notification (public/push-sw.js).
         importScripts: ['push-sw.js'],
         // Opening any page of the app, also offline, gets index.html and the router takes over…

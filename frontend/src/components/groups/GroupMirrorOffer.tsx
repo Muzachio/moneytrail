@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useGroupMirror } from '@/api/groupMirror'
 import type { Group } from '@/api/groups'
 import { Button } from '@/components/ui/button'
+import { useDemo } from '@/demo/mode'
 import { dismissMirrorOffer, useMirrorOfferDismissed } from '@/lib/mirrorOffer'
 
 /**
@@ -21,6 +22,7 @@ export function GroupMirrorOffer({
   onDismissed: () => void
 }) {
   const { t } = useTranslation()
+  const demo = useDemo()
   const titleId = useId()
   const mirror = useGroupMirror(group.id)
   const dismissed = useMirrorOfferDismissed(group.id)
@@ -56,7 +58,7 @@ export function GroupMirrorOffer({
             size="lg"
             variant="ghost"
             onClick={() => {
-              dismissMirrorOffer(group.id)
+              dismissMirrorOffer(group.id, { remember: !demo })
               onDismissed()
             }}
           >

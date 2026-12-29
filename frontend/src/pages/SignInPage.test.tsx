@@ -35,6 +35,14 @@ describe('SignInPage', () => {
     )
   })
 
+  it('leads to the demo, for who has no account', async () => {
+    renderApp('/')
+
+    expect(
+      await screen.findByRole('link', { name: 'Try the demo' }),
+    ).toHaveAttribute('href', '/demo')
+  })
+
   it('explains a failed sign-in', async () => {
     renderApp('/?sign-in=failed')
 

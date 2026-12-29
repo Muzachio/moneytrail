@@ -5,7 +5,7 @@ import {
   euros,
   testAccount,
   testTransaction,
-} from '@/test/inMemoryApi'
+} from '@/demo/api/inMemoryApi'
 
 /**
  * The design canvas' October 2026, with invented names and amounts: four accounts, the default

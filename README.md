@@ -2,23 +2,33 @@
 
 **Personal and shared expense tracking on top of a real double-entry ledger.**
 
-Record your income and expenses through the month and see where the money goes. Next,
-split costs with friends in groups. Later, log a purchase by scanning the QR code on any
+Record your income and expenses through the month and see where the money goes, split
+costs with friends in groups, and log a purchase by scanning the QR code on any
 Portuguese receipt. Under the hood it is built like a payments system: immutable journal
 entries, integer money, idempotent APIs, safe concurrency and a transactional outbox.
 
-> 🚧 **Status:** design phase. See the [roadmap](docs/roadmap.md).
-> Live demo: *coming with M0*.
+**[Try the demo](https://moneytrail.muzachio.dev/demo)**: the app with invented data, no account
+needed. It runs in your browser alone ([ADR-0023](docs/adr/0023-demo-in-the-browser.md)), so
+nothing you do in it is sent or saved.
 
-## Features (planned, in this order)
+> **Status:** v0.2 is live at [moneytrail.muzachio.dev](https://moneytrail.muzachio.dev), for a few
+> invited people. v0.3 is in progress: see the [roadmap](docs/roadmap.md).
 
-1. **Personal finance (v0.1, current focus):** record a person's income and expenses
-   through the month, accounts, transfers, categories, monthly dashboard
-2. **Groups (v0.2):** shared expenses with flexible splits, balances, minimum-payment settle-up
-3. **Later (v0.3+):**
-   - **Receipt scan:** reads the Portuguese ATCUD fiscal QR code and prefills the transaction
-   - **Automation:** recurring transactions, budgets with alerts, CSV bank statement import
-   - **Multi-currency** with ECB reference rates
+## Features
+
+**Today**
+- **Personal finance:** accounts, income, expenses, transfers and categories, with a monthly
+  summary. An edit never erases the earlier version
+- **Groups:** shared expenses with flexible splits, balances, and settling up in a short list of
+  payments. Your share can go into your own accounts
+- **Receipt scan:** reads the fiscal QR code (ATCUD) of a Portuguese receipt and fills in the
+  transaction
+- **Recurring transactions:** rent, salary and subscriptions record themselves on their day
+- **CSV export**, in English or Portuguese, and an app you can install on a phone
+
+**Next**
+- **Budgets** with alerts on the phone, and **CSV import** of bank statements (v0.3)
+- **Multi-currency** with ECB reference rates (v0.4)
 
 ## Engineering highlights
 

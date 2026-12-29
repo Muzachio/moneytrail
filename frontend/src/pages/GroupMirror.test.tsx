@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { testGroup, testMember, type TestGroup } from '@/test/fakeGroups'
+import { testGroup, testMember, type TestGroup } from '@/demo/api/fakeGroups'
 import { euros, mockApi, testAccount, testUser } from '@/test/mockApi'
 import { renderApp } from '@/test/renderApp'
 

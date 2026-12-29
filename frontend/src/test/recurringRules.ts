@@ -1,4 +1,4 @@
-import type { TestRule } from './fakeRecurring'
+import type { TestRule } from '@/demo/api/fakeRecurring'
 import { euros, testAccount, testId } from './mockApi'
 import { october } from './october'
 
