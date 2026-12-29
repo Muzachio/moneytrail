@@ -9,6 +9,11 @@ import type {
 } from '@/api/categories'
 import { i18n } from '@/i18n/i18n'
 import type { CurrentUser } from '@/api/session'
+import type {
+  ImportChoice,
+  ImportMapping,
+  StatementImport,
+} from '@/api/imports'
 import type { NewReceipt, Receipt } from '@/api/invoices'
 import type { NewRecurringRule, RecurringRuleUpdate } from '@/api/recurring'
 import type {
@@ -31,6 +36,7 @@ import {
   type TestInvite,
 } from './fakeGroups'
 import { transactionsCsv } from './fakeExport'
+import { fakeImports } from './fakeImports'
 import { fakeMirrors } from './fakeMirrors'
 import { fakeReceipts, type TestMerchant } from './fakeReceipts'
 import { fakeRecurring, type TestRule } from './fakeRecurring'
@@ -159,7 +165,8 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /**
  * The API in memory: the health check, `/v1/me` with `user` (401 when it is null), and the
- * accounts, categories, transactions, reports, receipts, recurring rules and groups of that user.
+ * accounts, categories, transactions, reports, receipts, recurring rules, statement imports and
+ * groups of that user.
  * What is recorded, edited or reversed shows everywhere it does with the real API: in the lists and
  * reports, the accounts' balances, a group's balances and activity, and the person's share of a
  * group in their own transactions. The money-moving requests need an Idempotency-Key and replay
@@ -184,6 +191,7 @@ export function inMemoryApi({
   merchants = {},
   receipts = [],
   recurringRules = [],
+  imports = [],
 }: {
   user?: CurrentUser | null
   accounts?: Account[]
@@ -204,6 +212,8 @@ export function inMemoryApi({
   receipts?: Receipt[]
   /** Recurring rules made already, with the day of their next occurrence. */
   recurringRules?: TestRule[]
+  /** Statements imported already, each with its transactions among `transactions`. */
+  imports?: StatementImport[]
 } = {}) {
   const state = {
     accounts: accounts.map((account) => ({ ...account })),
@@ -241,6 +251,13 @@ export function inMemoryApi({
     testId,
   )
   const recurringFake = fakeRecurring(ledger, recurringRules, testId)
+  const importsFake = fakeImports(
+    ledger,
+    state.accounts,
+    state.categories,
+    imports,
+    testId,
+  )
   const keys = new Map<string, { request: string; answer: FakeAnswer }>()
   /** Runs `handle` once per Idempotency-Key, as the API's idempotency flow does. */
   const idempotent = (
@@ -311,6 +328,8 @@ export function inMemoryApi({
         return refusing(() =>
           ok(recurringFake.get(init?.params?.path?.id ?? '')),
         )
+      case '/v1/imports/{id}':
+        return refusing(() => ok(importsFake.get(init?.params?.path?.id ?? '')))
     }
     const answer = groupsFake.get(path, init)
     if (answer) {
@@ -360,6 +379,21 @@ export function inMemoryApi({
     if (path === '/v1/invoices') {
       return idempotent(path, init, () =>
         refusing(() => ok(receiptsFake.create(init.body as NewReceipt), 201)),
+      )
+    }
+    // The file's bytes. It records nothing, so it takes no Idempotency-Key.
+    if (path === '/v1/imports') {
+      const accountId = String(init.params?.query?.accountId)
+      return refusing(() =>
+        ok(importsFake.upload(accountId, init.body as Uint8Array), 201),
+      )
+    }
+    if (path === '/v1/imports/{id}/confirm') {
+      const { rows } = init.body as { rows: ImportChoice[] }
+      return idempotent(path, init, () =>
+        refusing(() =>
+          ok(importsFake.confirm(init.params?.path?.id ?? '', rows), 202),
+        ),
       )
     }
     if (path === '/v1/recurring-rules') {
@@ -495,6 +529,16 @@ export function inMemoryApi({
           : ok(mirrorsFake.turnOn(group, init.body as GroupMirrorSettings))
       })
     }
+    if (path === '/v1/imports/{id}/mapping') {
+      return refusing(() =>
+        ok(
+          importsFake.map(
+            init.params?.path?.id ?? '',
+            init.body as ImportMapping,
+          ),
+        ),
+      )
+    }
     throw new Error(`Unexpected PUT ${path}`)
   }
 
@@ -503,6 +547,12 @@ export function inMemoryApi({
       return idempotent(path, init, () =>
         ok(mirrorsFake.turnOff(init.params?.path?.id ?? '')),
       )
+    }
+    if (path === '/v1/imports/{id}') {
+      return refusing(() => {
+        importsFake.discard(init.params?.path?.id ?? '')
+        return { status: 204 }
+      })
     }
     const answer = groupsFake.remove(path, init)
     if (answer) {
@@ -532,6 +582,7 @@ export function inMemoryApi({
     receipts: receiptsFake.receipts,
     recurringRules: recurringFake.rules,
     merchants: receiptsFake.merchants,
+    imports: importsFake.imports,
     /** Records a receipt as another device would, without a request from the page. */
     recordReceipt: receiptsFake.create,
   }

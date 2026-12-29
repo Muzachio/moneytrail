@@ -47,6 +47,15 @@ describe('demoApi', () => {
     expect(
       api.transactions.filter(({ origin }) => origin?.kind === 'RECEIPT'),
     ).toHaveLength(1)
+    // Last month's statement, imported into the main account.
+    const [statement] = api.imports
+    expect(
+      api.transactions.filter(
+        ({ origin }) => origin?.sourceId === statement.id,
+      ),
+    ).toHaveLength(statement.report!.recorded)
+    expect(statement.report!.recorded).toBeGreaterThan(0)
+    expect(Date.parse(statement.createdAt)).toBeLessThanOrEqual(Date.now())
     expect(api.recurringRules.every(({ nextOn }) => nextOn > today)).toBe(true)
 
     // Nobody would run an account like this into the red.

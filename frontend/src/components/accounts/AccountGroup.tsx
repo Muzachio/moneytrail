@@ -8,6 +8,7 @@ import {
   balanceOf,
   isLiability,
 } from '@/lib/accounts'
+import { importPath } from '@/lib/imports'
 import { formatMoney } from '@/lib/money'
 import { cn } from '@/lib/utils'
 
@@ -127,6 +128,10 @@ function AccountRow({
             : t('rowMenu.edit')
         }
         archiveHint={t('accounts.archiveHint')}
+        // A group's account only has the person's shares of it, so it takes no statement.
+        importLink={
+          account.type === 'GROUP' ? undefined : importPath(account.id)
+        }
         onRename={onRename}
         onArchive={account.type === 'GROUP' ? undefined : onArchive}
       />

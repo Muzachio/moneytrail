@@ -1,3 +1,4 @@
+import type { StatementImport } from '@/api/imports'
 import type { Receipt } from '@/api/invoices'
 import type { Transaction } from '@/api/transactions'
 import type { Language } from '@/i18n/language'
@@ -144,6 +145,11 @@ export function demoApi(language: Language, today: Day) {
     ),
   ]
 
+  // Last month's statement of the main account was imported on the 1st of this one.
+  const importId = testId()
+  const lastMonth = months.length - 2
+  let imported = 0
+
   months.forEach((month, index) => {
     const groceries = (cents: number) =>
       spent(text.groceries, 'food', checking.id, cents + variation[index])
@@ -169,7 +175,19 @@ export function demoApi(language: Language, today: Day) {
       ['27', spent(text.clothes, 'shopping', card.id, 5490)],
     ]
     for (const [day, sketch] of entries) {
-      history.push({ ...sketch, day: `${month}-${day}` })
+      const { accountId, fromAccountId } = sketch
+      const fromStatement =
+        index === lastMonth && [accountId, fromAccountId].includes(checking.id)
+      if (fromStatement) {
+        imported++
+      }
+      history.push({
+        ...sketch,
+        day: `${month}-${day}`,
+        ...(fromStatement && {
+          origin: { kind: 'IMPORT', sourceId: importId },
+        }),
+      })
     }
   })
   history.push(
@@ -215,12 +233,26 @@ export function demoApi(language: Language, today: Day) {
     total: euros(3872),
     recordedAt: recorded(receiptDay),
   }
+  const statement: StatementImport = {
+    id: importId,
+    accountId: checking.id,
+    status: 'RECORDED',
+    // Left out: what the recurring rules had recorded, and the birthday gift added by hand.
+    report: {
+      recorded: imported,
+      importedBefore: 0,
+      leftOut: 5,
+      unreadable: 0,
+    },
+    createdAt: recorded(`${thisMonth}-01`),
+  }
 
   const memory = inMemoryApi({
     accounts: [checking, emergency, fund, wallet, card],
     categories,
     transactions,
     receipts: [receipt],
+    imports: [statement],
     merchants: {
       [SHOP_TAX_ID]: {
         name: 'Mercearia Ribeiro',

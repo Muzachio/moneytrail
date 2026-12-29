@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onPhone } from '@/test/phone'
+import { choose } from '@/test/statements'
 import { openDemo } from './openDemo'
 
 // The API's client keeps the `fetch` it finds when it loads, so this one is there before it.
@@ -113,6 +114,48 @@ describe('openDemo', () => {
     await waitFor(async () =>
       expect(await wallet()).toHaveTextContent('€40.00'),
     )
+  })
+
+  it('imports the example statement on the device', async () => {
+    // Node's own, which its `Request` reads as a browser's does; jsdom's would be sent as text.
+    const node = await vi.importActual<{ File: typeof File }>('node:buffer')
+    vi.stubGlobal('File', node.File)
+    openAt('/demo/accounts')
+    fireEvent.keyDown(
+      await screen.findByRole('button', { name: /Main account/ }),
+      { key: 'Enter' },
+    )
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Import statement' }),
+    )
+    expect(await screen.findByText(/sent nowhere/)).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Use an example' }))
+    expect(await screen.findByText('example-statement.csv')).toBeVisible()
+    const next = () => screen.getByRole('button', { name: 'Continue' })
+    fireEvent.click(next())
+    await screen.findByRole('heading', { name: 'What each column holds' })
+
+    for (const [column, role] of [
+      ['Date', 'date'],
+      ['Description', 'description'],
+      ['Debit', 'debit'],
+      ['Credit', 'credit'],
+    ]) {
+      choose(`What the column ${column} holds`, role)
+    }
+    await waitFor(() => expect(next()).toBeEnabled())
+    fireEvent.click(next())
+    // The purchase that the demo's receipt already recorded.
+    expect(
+      await screen.findByRole('checkbox', { name: 'Import MERCEARIA RIBEIRO' }),
+    ).not.toBeChecked()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Import 5 transactions' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: /^5 transactions imported/ }),
+    ).toBeVisible()
   })
 
   it('starts over in the other language', async () => {

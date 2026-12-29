@@ -24,10 +24,12 @@ nothing you do in it is sent or saved.
 - **Receipt scan:** reads the fiscal QR code (ATCUD) of a Portuguese receipt and fills in the
   transaction
 - **Recurring transactions:** rent, salary and subscriptions record themselves on their day
+- **Bank statements:** import your bank's CSV file into an account, after checking every row. Rows
+  imported before are skipped, and likely duplicates are left for you to decide
 - **CSV export**, in English or Portuguese, and an app you can install on a phone
 
 **Next**
-- **Budgets** with alerts on the phone, and **CSV import** of bank statements (v0.3)
+- **Budgets** with alerts on the phone (v0.3)
 - **Multi-currency** with ECB reference rates (v0.4)
 
 ## Engineering highlights

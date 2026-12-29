@@ -105,6 +105,12 @@
       "yourTaxId": "O teu NIF e o teu país, quando a fatura os tem, são retirados no teu telemóvel ou computador antes de o código ser enviado. Nunca chegam ao MoneyTrail.",
       "camera": "O que a câmara vê, ou a foto que escolhes, é lido no teu dispositivo e nunca é enviado: só segue o texto do código.",
       "shops": "O nome e a categoria que dás a uma loja ficam guardados só para ti, para preencher a próxima fatura dela. Mais ninguém os vê, e nenhum serviço externo é consultado sobre a loja."
+    },
+    "statements": {
+      "title": "Extratos bancários que importas",
+      "deleted": "O ficheiro do extrato é apagado assim que o importas ou descartas, e ao fim de 7 dias no máximo.",
+      "name": "O nome do ficheiro, que muitas vezes tem o nome do titular da conta, nunca sai do teu dispositivo.",
+      "kept": "O que fica são os movimentos que importas, o significado que deste às colunas, a categoria que escolheste para cada descrição e uma impressão digital de cada linha, para a saltar se vier noutro ficheiro."
     }
   },
   "summary": {
@@ -229,7 +235,14 @@
     "mirrorCurrencyMismatch": "Este grupo está noutra moeda que as tuas contas, por isso não pode ser registado nelas.",
     "receiptAlreadyRecorded": "Esta fatura já está registada. Para a registares outra vez, estorna primeiro esse movimento.",
     "receiptRefused": "Isto não é uma fatura que o MoneyTrail possa registar.",
-    "invalidPeriod": "Estas datas não batem certo. Revê-as e tenta novamente."
+    "invalidPeriod": "Estas datas não batem certo. Revê-as e tenta novamente.",
+    "importFileTooLarge": "Este ficheiro tem mais de 1 MB. Exporta do teu banco um período mais curto.",
+    "importFileUnreadable": "Isto não é um ficheiro CSV que o MoneyTrail consiga ler. Exporta o extrato do teu banco em CSV, não em folha de cálculo nem em PDF.",
+    "importHeaderMissing": "Este ficheiro não tem uma linha com o nome das colunas por cima dos movimentos, por isso o MoneyTrail não as consegue distinguir.",
+    "importFileEmpty": "Este ficheiro não tem linhas para importar.",
+    "importTooManyRows": "Este ficheiro tem mais de 5000 linhas. Exporta do teu banco um período mais curto.",
+    "importNotFound": "Este extrato já foi descartado ou apagado. Envia o ficheiro outra vez.",
+    "importAlreadyConfirmed": "Este extrato já foi confirmado, por isso já não pode mudar."
   },
   "rowMenu": {
     "label": "Mais ações para {{name}}",
@@ -625,6 +638,7 @@
     "fromGroup": "Grupo",
     "fromReceipt": "De uma fatura",
     "fromRule": "De uma regra recorrente",
+    "fromImport": "Importado de um extrato",
     "tabs": {
       "label": "Movimentos",
       "all": "Todos os movimentos",
@@ -1313,6 +1327,181 @@
       "open": "Abrir a regra",
       "loading": "A carregar a regra…",
       "loadFailed": "Não foi possível carregar a regra."
+    }
+  },
+  "imports": {
+    "action": "Importar extrato",
+    "title": "Importar um extrato",
+    "lead": "Traz os movimentos do teu banco para uma das tuas contas.",
+    "leadInto": "Traz os movimentos do teu banco para {{account}}.",
+    "loading": "A carregar o extrato…",
+    "loadFailed": "Não foi possível carregar o extrato.",
+    "steps": {
+      "label": "Passos",
+      "file": "Ficheiro",
+      "columns": "Colunas",
+      "review": "Revisão",
+      "done": "Fim"
+    },
+    "continue": "Continuar",
+    "back": "Voltar",
+    "discard": "Descartar o ficheiro",
+    "discardFailed": "Não foi possível descartar o ficheiro.",
+    "chooseAnother": "Escolher outro ficheiro",
+    "rows_one": "{{count}} linha",
+    "rows_many": "{{count}} linhas",
+    "rows_other": "{{count}} linhas",
+    "noAccounts": {
+      "title": "Adiciona primeiro uma conta",
+      "text": "Um extrato é importado para uma das tuas contas, e não tens nenhuma que o possa receber."
+    },
+    "gone": {
+      "title": "Este extrato já não está aqui",
+      "text": "Foi descartado, ou apagado por ninguém o ter confirmado em 7 dias. Nada dele ficou registado."
+    },
+    "file": {
+      "into": "Para a conta",
+      "drop": "Larga aqui o ficheiro CSV do teu banco",
+      "choose": "ou escolhe um ficheiro",
+      "limits": "Até 1 MB e 5000 linhas",
+      "reading": "A ler o ficheiro…",
+      "noFile": "Não tens um extrato à mão?",
+      "example": "Usar um exemplo"
+    },
+    "happens": {
+      "title": "O que acontece ao ficheiro",
+      "read": "É lido logo, para poderes rever as colunas e todas as linhas antes de registar alguma coisa.",
+      "deleted": "É apagado assim que o importas ou descartas, e ao fim de 7 dias no máximo.",
+      "demo": "Na demo é lido neste dispositivo e não é enviado para lado nenhum.",
+      "nextMonth": "Importa também o ficheiro do próximo mês: as linhas que já importaste são saltadas."
+    },
+    "separators": {
+      "SEMICOLON": "colunas separadas por ponto e vírgula",
+      "COMMA": "colunas separadas por vírgulas",
+      "TAB": "colunas separadas por tabulações"
+    },
+    "encodings": {
+      "UTF_8": "UTF-8",
+      "WINDOWS_1252": "Windows-1252"
+    },
+    "columns": {
+      "title": "O que tem cada coluna",
+      "lead": "Só o dizes uma vez: o MoneyTrail lembra-se nesta conta, e o próximo ficheiro do mesmo banco vai direto para a revisão.",
+      "file": "O teu extrato",
+      "readAs": "{{rows}} · {{separator}} · {{encoding}}",
+      "firstRows": "As primeiras linhas do ficheiro",
+      "unnamed": "Coluna {{number}}",
+      "holds": "O que tem a coluna {{name}}",
+      "ignore": "Ignorar",
+      "roles": {
+        "date": "Data",
+        "description": "Descrição",
+        "amount": "Valor",
+        "debit": "Saída",
+        "credit": "Entrada",
+        "category": "Categoria"
+      },
+      "dates": "As datas são assim",
+      "amounts": "Os valores são assim",
+      "moneyOut": "O dinheiro que saiu é",
+      "incomplete": "Escolhe a data, a descrição e o valor, numa só coluna ou em duas (saída e entrada), para veres como as linhas vão ser lidas.",
+      "preview": "Como vão ser lidas as primeiras linhas",
+      "unreadable_one": "{{count}} de {{rows}} não se consegue ler assim.",
+      "unreadable_many": "{{count}} de {{rows}} não se conseguem ler assim.",
+      "unreadable_other": "{{count}} de {{rows}} não se conseguem ler assim.",
+      "failed": "Não foi possível ler o ficheiro assim."
+    },
+    "dateFormats": {
+      "DAY_MONTH_YEAR": "Dia-mês-ano · 25-11-2026",
+      "MONTH_DAY_YEAR": "Mês-dia-ano · 11-25-2026",
+      "YEAR_MONTH_DAY": "Ano-mês-dia · 2026-11-25"
+    },
+    "decimalSeparators": {
+      "COMMA": "Vírgula decimal · 1.874,99",
+      "POINT": "Ponto decimal · 1,874.99"
+    },
+    "signs": {
+      "MINUS": "O que tem sinal menos · −12,50",
+      "PLUS": "O que não tem sinal · 12,50"
+    },
+    "unreadable": {
+      "title": "Linhas que não se conseguem ler",
+      "row": "Linha {{line}}:",
+      "problems": {
+        "COLUMNS": "não tem um valor para cada coluna, como acontece com um total no fim.",
+        "DATE": "a data falta ou está escrita de outra forma.",
+        "DESCRIPTION": "não tem descrição.",
+        "AMOUNT": "o valor falta ou está escrito de outra forma.",
+        "ZERO_AMOUNT": "o valor é zero."
+      }
+    },
+    "review": {
+      "title": "Revê as linhas",
+      "lead": "As categorias vêm do que escolheste antes para a mesma descrição; uma linha sem categoria fica em Outros. As linhas parecidas com um movimento que já está nesta conta ficam de fora, a não ser que lhes ponhas um visto.",
+      "failed": "Nada ficou registado, porque a linha {{line}} foi recusada. Corrige-a e importa outra vez.",
+      "toImport": "{{count}} para importar",
+      "importedBefore_one": "{{count}} já importada, saltada",
+      "importedBefore_many": "{{count}} já importadas, saltadas",
+      "importedBefore_other": "{{count}} já importadas, saltadas",
+      "importedBeforeTitle": "Já importadas ({{count}})",
+      "alike_one": "{{count}} parecida com um movimento que tens",
+      "alike_many": "{{count}} parecidas com movimentos que tens",
+      "alike_other": "{{count}} parecidas com movimentos que tens",
+      "unreadable": "{{count}} sem leitura",
+      "nothing": "Não há nada novo para importar neste ficheiro.",
+      "list": "Linhas a importar",
+      "columns": {
+        "date": "Data",
+        "description": "Descrição",
+        "type": "Tipo",
+        "target": "Categoria ou conta",
+        "amount": "Valor"
+      },
+      "include": "Importar {{description}}",
+      "typeOf": "Tipo de {{description}}",
+      "targetOf": "Categoria ou conta de {{description}}",
+      "to": "Para {{name}}",
+      "from": "De {{name}}",
+      "looksLike": {
+        "BY_HAND": "Parecida com {{description}}, {{amount}}, {{date}}, que adicionaste à mão.",
+        "RECEIPT": "Parecida com {{description}}, {{amount}}, {{date}}, de uma fatura.",
+        "RECURRING_RULE": "Parecida com {{description}}, {{amount}}, {{date}}, registado pela sua regra recorrente.",
+        "IMPORT": "Parecida com {{description}}, {{amount}}, {{date}}, de outro extrato."
+      },
+      "showing": "A mostrar {{shown}} de {{count}} linhas",
+      "showMore": "Mostrar mais",
+      "import_one": "Importar {{count}} movimento",
+      "import_many": "Importar {{count}} movimentos",
+      "import_other": "Importar {{count}} movimentos"
+    },
+    "recording": {
+      "title": "A registar os movimentos…",
+      "text": "Demora alguns segundos. Podes sair desta página: a importação acaba sozinha, e fica tudo registado ou nada."
+    },
+    "done": {
+      "title_one": "{{count}} movimento importado para {{account}}",
+      "title_many": "{{count}} movimentos importados para {{account}}",
+      "title_other": "{{count}} movimentos importados para {{account}}",
+      "recorded": "Registados",
+      "importedBefore": "Já importados",
+      "leftOut": "Deixados de fora por ti",
+      "unreadable": "Recusados, sem leitura",
+      "text": "O ficheiro foi apagado. Cada movimento importado diz que veio desta importação.",
+      "another": "Importar outro ficheiro",
+      "see": "Ver os movimentos"
+    },
+    "origin": {
+      "title": "Importado de um extrato",
+      "into": "Extrato de",
+      "importedOn": "Importado a",
+      "together": "Em conjunto",
+      "transactions_one": "{{count}} movimento ao todo",
+      "transactions_many": "{{count}} movimentos ao todo",
+      "transactions_other": "{{count}} movimentos ao todo",
+      "note": "O ficheiro foi apagado depois da importação.",
+      "open": "Ver essa importação",
+      "loading": "A carregar a importação…",
+      "loadFailed": "Não foi possível carregar a importação."
     }
   }
 }

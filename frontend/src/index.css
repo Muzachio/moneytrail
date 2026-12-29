@@ -162,3 +162,13 @@
     @apply font-sans;
   }
 }
+
+/* An import being recorded: the API does all of it or none, so there is no part done to show. */
+@keyframes import-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}

@@ -9,6 +9,7 @@ import type {
 } from '@/api/transactions'
 import { useTransactions } from '@/api/transactions'
 import { useNewTransaction } from '@/components/newTransaction'
+import { ImportMark } from '@/components/imports/ImportOrigin'
 import { LoadFailed, Loading } from '@/components/QueryState'
 import { RecurringMark } from '@/components/recurring/RecurringOrigin'
 import { ReceiptMark } from '@/components/receipts/ReceiptOrigin'
@@ -278,6 +279,7 @@ function TransactionRow({
           </span>
           <ReceiptMark transaction={transaction} />
           <RecurringMark transaction={transaction} />
+          <ImportMark transaction={transaction} />
           {transaction.edited && (
             <Badge variant="outline" className="text-foreground/70">
               {t('transactions.edited')}

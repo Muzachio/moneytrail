@@ -5,6 +5,10 @@ import { GroupExpenseSheet } from '@/pages/GroupExpenseSheet'
 import { GroupPage } from '@/pages/GroupPage'
 import { GroupPaymentSheet } from '@/pages/GroupPaymentSheet'
 import { GroupsPage } from '@/pages/GroupsPage'
+import {
+  ImportStatementPage,
+  NewStatementPage,
+} from '@/pages/ImportStatementPage'
 import { JoinPage } from '@/pages/JoinPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { PrivacyPage } from '@/pages/PrivacyPage'
@@ -20,6 +24,11 @@ export const appRoute: RouteObject = {
   children: [
     { index: true, element: <SummaryPage /> },
     { path: 'accounts', element: <AccountsPage /> },
+    { path: 'accounts/:accountId/import', element: <NewStatementPage /> },
+    {
+      path: 'accounts/:accountId/import/:importId',
+      element: <ImportStatementPage />,
+    },
     {
       path: 'transactions',
       element: <TransactionsPage />,

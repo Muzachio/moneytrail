@@ -104,6 +104,20 @@ export function apiErrorMessage(error: unknown, t: TFunction): string {
       return t('errors.notFound')
     case 'invalid_period':
       return t('errors.invalidPeriod')
+    case 'import_file_too_large':
+      return t('errors.importFileTooLarge')
+    case 'import_file_unreadable':
+      return t('errors.importFileUnreadable')
+    case 'import_header_missing':
+      return t('errors.importHeaderMissing')
+    case 'import_file_empty':
+      return t('errors.importFileEmpty')
+    case 'import_too_many_rows':
+      return t('errors.importTooManyRows')
+    case 'import_not_found':
+      return t('errors.importNotFound')
+    case 'import_already_confirmed':
+      return t('errors.importAlreadyConfirmed')
     default:
       // The parser's refusals (`receipt_qr_unreadable`, …): the scan says which, a save only that.
       if (error.code?.startsWith('receipt_qr_')) {
