@@ -620,7 +620,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                     .as("%s: an unknown id answers a not-found code", attempt.who())
                     .endsWith("_not_found");
 
-            String before = snapshot();
+            String before = settledSnapshot();
             Answer answer = Answer.of(testCase.request().send(fixture, attempt.by(), attempt.id()));
             softly.assertThat(answer)
                     .as("%s: answered like an unknown id", attempt.who())
@@ -632,11 +632,6 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         Answer unknown = Answer.of(testCase.request().send(fixture, fixture.ana(), UUID.randomUUID()));
         Answer own = Answer.of(testCase.request().send(fixture, fixture.ana(), own(testCase.kind(), fixture)));
         softly.assertThat(own).as("the owner's own id is found").isNotEqualTo(unknown);
-        // A confirmed import is recorded after its response; the next case's snapshots must not see it.
-        await().atMost(Duration.ofSeconds(10))
-                .until(() -> jdbc.sql("SELECT count(*) = 0 FROM event_publication")
-                        .query(Boolean.class)
-                        .single());
         softly.assertAll();
     }
 
@@ -651,7 +646,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 .as("another group's child: an unknown child answers a not-found code")
                 .endsWith("_not_found");
 
-        String before = snapshot();
+        String before = settledSnapshot();
         Answer answer = Answer.of(mixedParents.request().send(f.ana(), f.group(), child));
         softly.assertThat(answer)
                 .as("another group's child: answered like an unknown id")
@@ -787,6 +782,19 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             String code = body.contains("\"code\"") ? JsonPath.read(body, "$.code") : "";
             return new Answer(result.getResponse().getStatus(), code);
         }
+    }
+
+    /**
+     * The {@link #snapshot()} to compare an attempt with. What was sent before it, the fixture
+     * included, may still have listeners at work after its response, so it waits for them. The one
+     * after the attempt does not wait: an event the attempt published must show.
+     */
+    private String settledSnapshot() {
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> jdbc.sql("SELECT count(*) = 0 FROM event_publication")
+                        .query(Boolean.class)
+                        .single());
+        return snapshot();
     }
 
     /**
