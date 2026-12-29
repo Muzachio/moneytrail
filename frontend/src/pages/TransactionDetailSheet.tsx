@@ -259,6 +259,7 @@ function GroupShareActions({
       : transaction.accountId === group.groupAccountId
         ? undefined
         : transaction.accountId
+  const why = whyNotSpending(transaction, group)
   const [changing, setChanging] = useState(false)
   const [accountId, setAccountId] = useState(paymentAccount ?? '')
   // One key for as long as the panel shows this version: a second tap changes it once.
@@ -287,6 +288,7 @@ function GroupShareActions({
 
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-muted px-3.5 py-3 text-sm">
+      {why !== undefined && <p>{t(`groupShare.why.${why}`)}</p>}
       <p>
         {t('groupShare.from', {
           name: names.accountName(group.groupAccountId),
@@ -348,6 +350,20 @@ function GroupShareActions({
       )}
     </div>
   )
+}
+
+/**
+ * Which words say why money that moved for a group counts as neither spending nor income (#183).
+ * Only transfers need them: a payment between members, or an expense paid only for the others.
+ */
+function whyNotSpending(transaction: Transaction, group: TransactionGroupLink) {
+  if (transaction.type !== 'TRANSFER') {
+    return undefined
+  }
+  if (group.type === 'EXPENSE') {
+    return 'forOthers'
+  }
+  return transaction.toAccountId === group.groupAccountId ? 'paid' : 'received'
 }
 
 /** "Corrected from €25.70", from the version this one replaced. */

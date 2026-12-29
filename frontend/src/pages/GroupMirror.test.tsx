@@ -123,3 +123,125 @@ describe('GroupPage, recording my share in my accounts', () => {
     ).not.toBeInTheDocument()
   })
 })
+
+const offerTitle = 'Count your share in your spending?'
+
+/** The offer on the group's page to record the share early (#183). */
+describe('GroupPage, the offer to record my share', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('is there after creating a group', async () => {
+    mockApi()
+    renderApp('/groups')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New group' }))
+    const dialog = await screen.findByRole('dialog', { name: 'New group' })
+    fireEvent.change(within(dialog).getByLabelText('Name'), {
+      target: { value: 'Porto weekend' },
+    })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Create group' }),
+    )
+
+    expect(
+      await screen.findByRole('region', { name: offerTitle }),
+    ).toBeInTheDocument()
+  })
+
+  it('opens the dialog, turns nothing on by itself, and goes away once it is on', async () => {
+    const group = portoWeekend()
+    const { put, mirrors } = mockApi({
+      groups: [group],
+      accounts: [testAccount({ name: 'Everyday checking' })],
+    })
+    renderApp(`/groups/${group.id}`)
+
+    const offer = await screen.findByRole('region', { name: offerTitle })
+    const accept = within(offer).getByRole('button', {
+      name: 'Record in my accounts',
+    })
+    fireEvent.click(accept)
+    let dialog = await screen.findByRole('dialog', {
+      name: 'Record in my accounts',
+    })
+    expect(put).not.toHaveBeenCalled()
+
+    // Closed without turning it on: the offer stays, with the focus where it was.
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    await waitFor(() => expect(accept).toHaveFocus())
+
+    fireEvent.click(accept)
+    dialog = await screen.findByRole('dialog', {
+      name: 'Record in my accounts',
+    })
+    fireEvent.click(
+      await within(dialog).findByRole('button', { name: 'Turn on' }),
+    )
+    // The offer is gone by now, so the menu, where the option stays, gets the focus.
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'More actions for Porto weekend' }),
+      ).toHaveFocus(),
+    )
+    expect(mirrors.get(group.id)).toMatchObject({ enabled: true })
+    expect(screen.queryByText(offerTitle)).toBeNull()
+  })
+
+  it('stays away from a group once dismissed there, and only from that one', async () => {
+    const porto = portoWeekend()
+    const flat = portoWeekend({ name: 'Flat' })
+    mockApi({ groups: [porto, flat] })
+    const first = renderApp(`/groups/${porto.id}`)
+
+    const offer = await screen.findByRole('region', { name: offerTitle })
+    fireEvent.click(within(offer).getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText(offerTitle)).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'More actions for Porto weekend' }),
+    ).toHaveFocus()
+    first.unmount()
+
+    const other = renderApp(`/groups/${flat.id}`)
+    expect(
+      await screen.findByRole('region', { name: offerTitle }),
+    ).toBeInTheDocument()
+    other.unmount()
+
+    renderApp(`/groups/${porto.id}`)
+    // The dialog has read whether it is on, as the offer does, and the menu still opens it.
+    const dialog = await openMirrorDialog()
+    await within(dialog).findByText(/You need an account of your own/)
+    expect(screen.queryByText(offerTitle)).toBeNull()
+  })
+
+  it('is not made to someone who has it on, nor again to who turns it off', async () => {
+    const group = portoWeekend()
+    const checking = testAccount({ name: 'Everyday checking' })
+    const { mirrors } = mockApi({ groups: [group], accounts: [checking] })
+    mirrors.set(group.id, { enabled: true, accountId: checking.id })
+    renderApp(`/groups/${group.id}`)
+
+    const dialog = await openMirrorDialog()
+    expect(await within(dialog).findByText(/It is on/)).toBeInTheDocument()
+    expect(screen.queryByText(offerTitle)).toBeNull()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Turn off' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(mirrors.get(group.id)).toMatchObject({ enabled: false })
+    expect(screen.queryByText(offerTitle)).toBeNull()
+  })
+
+  it('is not made in an archived group', async () => {
+    const group = portoWeekend({ archived: true })
+    mockApi({ groups: [group] })
+    renderApp(`/groups/${group.id}`)
+
+    const dialog = await openMirrorDialog()
+    await within(dialog).findByText(/You need an account of your own/)
+    expect(screen.queryByText(offerTitle)).toBeNull()
+  })
+})

@@ -113,4 +113,69 @@ describe('a share of a group in the transactions', () => {
 
     expect(within(row).getByText('Group')).toBeInTheDocument()
   })
+
+  /** Money that moved between Ana's account and the group's, for a payment or an expense. */
+  async function openTransfer(
+    type: 'SETTLEMENT' | 'EXPENSE',
+    direction: 'out' | 'in',
+  ) {
+    const checking = testAccount({ name: 'Everyday checking' })
+    const groupAccount = testAccount({
+      name: 'Porto weekend',
+      type: 'GROUP',
+      groupId,
+    })
+    const [from, to] =
+      direction === 'out' ? [checking, groupAccount] : [groupAccount, checking]
+    const transfer = testTransaction({
+      type: 'TRANSFER',
+      description: 'Porto weekend',
+      occurredOn: today,
+      fromAccountId: from.id,
+      toAccountId: to.id,
+      group: {
+        groupId,
+        groupAccountId: groupAccount.id,
+        groupEntryId: crypto.randomUUID(),
+        type,
+      },
+    })
+    mockApi({ accounts: [checking, groupAccount], transactions: [transfer] })
+    renderApp(`/transactions/${transfer.id}`)
+    return screen.findByRole('dialog', { name: 'Porto weekend' })
+  }
+
+  it.each([
+    [
+      'a payment made is not spending, and what is',
+      'SETTLEMENT',
+      'out',
+      "This payment settles what you owed, so it is not spending. Your spending is your share of the group's expenses, counted since you started recording it in your accounts.",
+    ],
+    [
+      'a payment received is not income',
+      'SETTLEMENT',
+      'in',
+      'This payment gives you back what you were owed, so it is not income.',
+    ],
+    [
+      'an expense paid only for the others is not spending',
+      'EXPENSE',
+      'out',
+      'You paid this for the others and have no share in it, so none of it is your spending. It counts in what the group owes you.',
+    ],
+  ] as const)('says that %s', async (_, type, direction, words) => {
+    const sheet = await openTransfer(type, direction)
+
+    expect(within(sheet).getByText(words)).toBeInTheDocument()
+  })
+
+  it('explains nothing on a share, which is spending', async () => {
+    const { dinner } = aDinnerAnaPaid()
+    renderApp(`/transactions/${dinner.id}`)
+
+    const sheet = await screen.findByRole('dialog', { name: 'Dinner' })
+
+    expect(within(sheet).queryByText(/spending|income/)).toBeNull()
+  })
 })

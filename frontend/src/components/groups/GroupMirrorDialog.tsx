@@ -25,6 +25,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { categoryName } from '@/lib/categories'
 import { returnFocus } from '@/lib/focus'
 import { apiErrorMessage } from '@/lib/forms'
+import { dismissMirrorOffer } from '@/lib/mirrorOffer'
 
 /**
  * Whether the person's share of the group is recorded in their own ledger too, and with which
@@ -36,18 +37,21 @@ export function GroupMirrorDialog({
   open,
   onOpenChange,
   opener,
+  menuButton,
 }: {
   group: Group
   open: boolean
   onOpenChange: (open: boolean) => void
   opener: HTMLElement | null
+  /** Gets the focus back when the opener is gone: turning it on removes the page's offer. */
+  menuButton: HTMLElement | null
 }) {
   const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="gap-5 p-6 sm:max-w-115"
-        onCloseAutoFocus={(event) => returnFocus(event, opener)}
+        onCloseAutoFocus={(event) => returnFocus(event, opener, menuButton)}
       >
         <DialogHeader>
           <DialogTitle>{t('groupMirror.title')}</DialogTitle>
@@ -207,7 +211,13 @@ function Settings({
             disabled={busy}
             onClick={() => {
               turnOn.reset()
-              turnOff.mutate(undefined, { onSuccess: onDone })
+              turnOff.mutate(undefined, {
+                onSuccess: () => {
+                  // Whoever has just turned it off is not offered it again.
+                  dismissMirrorOffer(group.id)
+                  onDone()
+                },
+              })
             }}
           >
             {t('groupMirror.turnOff')}
