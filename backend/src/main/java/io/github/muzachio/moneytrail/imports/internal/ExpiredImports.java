@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Deletes the imports nobody finished, files included, once they are 7 days old (ADR-0021), in a
- * process that runs the scheduled jobs (shared.scheduling).
+ * process that runs the scheduled jobs (shared.scheduling). A recorded one has no file any more, only
+ * its report, and stays.
  */
 @Component
 @ConditionalOnBooleanProperty("moneytrail.jobs.enabled")
@@ -40,7 +41,7 @@ class ExpiredImports {
     public void delete() {
         // Fails loudly if the method ever runs without ShedLock's proxy.
         LockAssert.assertLocked();
-        int deleted = imports.deleteOlderThan(KEPT_FOR);
+        int deleted = imports.deleteUnrecordedOlderThan(KEPT_FOR);
         log.info("Deleted {} unfinished imports older than {}", deleted, KEPT_FOR);
     }
 }

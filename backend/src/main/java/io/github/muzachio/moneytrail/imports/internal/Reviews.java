@@ -39,10 +39,7 @@ class Reviews {
 
     /** In the rows' order. In the caller's transaction, so everything is read together. */
     List<ReviewedRow> review(UUID userId, UUID accountId, List<StatementRow> rows) {
-        List<StatementRow.Read> readable = rows.stream()
-                .filter(StatementRow.Read.class::isInstance)
-                .map(StatementRow.Read.class::cast)
-                .toList();
+        List<StatementRow.Read> readable = StatementRow.readable(rows);
         if (readable.isEmpty()) {
             return rows.stream().map(Reviews::unreadable).toList();
         }

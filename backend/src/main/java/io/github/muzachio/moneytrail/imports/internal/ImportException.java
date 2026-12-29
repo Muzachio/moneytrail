@@ -6,7 +6,7 @@ import org.springframework.http.HttpStatus;
 
 /**
  * The codes are listed in api/openapi.yaml (ImportNotFound, ImportFileTooLarge, ImportFileRefused,
- * ImportMappingRefused). No message repeats anything a file holds: messages may be logged.
+ * ImportMappingRefused, ImportConfirmationRefused, ImportAlreadyConfirmed). No message repeats anything a file holds: messages may be logged.
  */
 final class ImportException extends DomainException {
 
@@ -50,6 +50,20 @@ final class ImportException extends DomainException {
         return refused(
                 "import_column_not_found",
                 "The file has " + columns + " columns, numbered from 0, so there is no column " + column + ".");
+    }
+
+    /** Its rows are being recorded, or were: the choices can no longer change. */
+    static ImportException alreadyConfirmed(UUID importId) {
+        return new ImportException(
+                HttpStatus.CONFLICT, "import_already_confirmed", "Import " + importId + " was already confirmed.");
+    }
+
+    static ImportException notMapped() {
+        return refused("import_not_mapped", "Nothing says yet what the file's columns hold.");
+    }
+
+    static ImportException rowNotFound(int line) {
+        return refused("import_row_not_found", "The file has no row on line " + line + " that can be recorded.");
     }
 
     private static ImportException refused(String code, String message) {

@@ -27,6 +27,16 @@ class TransactionOrigins {
                 .update();
     }
 
+    void saveAll(List<UUID> entryIds, TransactionOrigin origin) {
+        jdbc.sql("""
+                        INSERT INTO transaction_origins (entry_id, kind, source_id)
+                        SELECT entry_id, :kind, :sourceId FROM unnest(:entryIds) entry_id""")
+                .param("entryIds", entryIds.toArray(UUID[]::new))
+                .param("kind", origin.kind().name())
+                .param("sourceId", origin.sourceId())
+                .update();
+    }
+
     /** Gives {@code correctionId} the origin of the version it replaces, if that one has any. */
     void carry(UUID replacedId, UUID correctionId) {
         jdbc.sql("""

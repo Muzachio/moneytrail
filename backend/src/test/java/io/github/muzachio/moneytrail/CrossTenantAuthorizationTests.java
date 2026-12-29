@@ -2,6 +2,7 @@ package io.github.muzachio.moneytrail;
 
 import static java.util.Map.entry;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
@@ -16,6 +17,7 @@ import io.github.muzachio.moneytrail.ledger.NewAccount;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Currency;
@@ -123,7 +125,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
 
     /**
      * Everyone has data of their own, a group and two recurring rules of their own included, to fill
-     * what a case does not test: {@code rule} an expense's, {@code transferRule} a transfer's.
+     * what a case does not test: {@code rule} an expense's, {@code transferRule} a transfer's, and
+     * {@code statement} an uploaded file with one expense on line 2, its columns mapped.
      */
     record Person(
             UUID id,
@@ -133,7 +136,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             UUID transaction,
             UUID group,
             UUID rule,
-            UUID transferRule) {}
+            UUID transferRule,
+            UUID statement) {}
 
     /**
      * Ana owns everything. Bea is another user, a stranger to Ana's group. Rita was a member of the
@@ -143,8 +147,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
      * paid him back part of what he paid for her, in {@code groupSettlement}. Ana is in a second group
      * too, whose children must not be reached under the first group's path. {@code invite} is a link to
      * Ana's own group. {@code groupCategory} is a category of the first group's own, and {@code
-     * strangerGroupCategory} one of Bea's own group. {@code receipt} is a receipt Ana recorded, {@code
-     * statement} a file she uploaded, and {@code device} a device she turned notifications on for.
+     * strangerGroupCategory} one of Bea's own group. {@code receipt} is a receipt Ana recorded, and
+     * {@code device} a device she turned notifications on for.
      */
     record Fixture(
             Person ana,
@@ -161,10 +165,12 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             UUID groupCategory,
             UUID strangerGroupCategory,
             UUID receipt,
-            UUID statement,
             UUID device) {}
 
     record Attempt(String who, Person by, UUID id) {}
+
+    private static final String IMPORT_MAPPING = """
+            {"dateColumn": 0, "descriptionColumn": 1, "amountColumn": 2, "moneyOut": "MINUS"}""";
 
     @Autowired
     private MockMvcTester mvc;
@@ -187,8 +193,18 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             entry("discardImport path.id", new Case(Kind.IMPORT, (f, by, id) -> delete("/v1/imports/" + id, by.id()))),
             entry(
                     "mapImportColumns path.id",
-                    new Case(Kind.IMPORT, (f, by, id) -> put("/v1/imports/" + id + "/mapping", by.id(), """
-                            {"dateColumn": 0, "descriptionColumn": 1, "amountColumn": 2, "moneyOut": "MINUS"}"""))),
+                    new Case(
+                            Kind.IMPORT,
+                            (f, by, id) -> put("/v1/imports/" + id + "/mapping", by.id(), IMPORT_MAPPING))),
+            entry(
+                    "confirmImport path.id",
+                    new Case(Kind.IMPORT, (f, by, id) -> confirm(id, by, "categoryId", by.category()))),
+            entry(
+                    "confirmImport body.rows[].categoryId",
+                    new Case(Kind.CATEGORY, (f, by, id) -> confirm(by.statement(), by, "categoryId", id))),
+            entry(
+                    "confirmImport body.rows[].transferAccountId",
+                    new Case(Kind.ACCOUNT, (f, by, id) -> confirm(by.statement(), by, "transferAccountId", id))),
             entry(
                     "updateAccount path.id",
                     new Case(Kind.ACCOUNT, (f, by, id) -> patch("/v1/accounts/" + id, by.id(), """
@@ -604,7 +620,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                     .as("%s: an unknown id answers a not-found code", attempt.who())
                     .endsWith("_not_found");
 
-            String before = snapshot();
+            String before = settledSnapshot();
             Answer answer = Answer.of(testCase.request().send(fixture, attempt.by(), attempt.id()));
             softly.assertThat(answer)
                     .as("%s: answered like an unknown id", attempt.who())
@@ -630,7 +646,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 .as("another group's child: an unknown child answers a not-found code")
                 .endsWith("_not_found");
 
-        String before = snapshot();
+        String before = settledSnapshot();
         Answer answer = Answer.of(mixedParents.request().send(f.ana(), f.group(), child));
         softly.assertThat(answer)
                 .as("another group's child: answered like an unknown id")
@@ -725,7 +741,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                                 f.ana().transaction()));
             case IMPORT ->
                 List.of(
-                        new Attempt("another user's import", f.bea(), f.statement()),
+                        new Attempt("another user's import", f.bea(), f.ana().statement()),
                         new Attempt(
                                 "the owner using a transaction's id as an import's",
                                 f.ana(),
@@ -753,7 +769,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             case GROUP_CATEGORY -> f.groupCategory();
             case RECEIPT -> f.receipt();
             case RECURRING_RULE -> f.ana().rule();
-            case IMPORT -> f.statement();
+            case IMPORT -> f.ana().statement();
             case DEVICE -> f.device();
         };
     }
@@ -766,6 +782,19 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             String code = body.contains("\"code\"") ? JsonPath.read(body, "$.code") : "";
             return new Answer(result.getResponse().getStatus(), code);
         }
+    }
+
+    /**
+     * The {@link #snapshot()} to compare an attempt with. What was sent before it, the fixture
+     * included, may still have listeners at work after its response, so it waits for them. The one
+     * after the attempt does not wait: an event the attempt published must show.
+     */
+    private String settledSnapshot() {
+        await().atMost(Duration.ofSeconds(10))
+                .until(() -> jdbc.sql("SELECT count(*) = 0 FROM event_publication")
+                        .query(Boolean.class)
+                        .single());
+        return snapshot();
     }
 
     /**
@@ -803,10 +832,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                              FROM merchants),
                             (SELECT string_agg(row_to_json(stored)::text, ',' ORDER BY id) FROM recurring_rules stored),
                             (SELECT count(*) FROM recurring_occurrences),
-                            (SELECT string_agg(id::text || ':' || coalesce(mapping::text, ''), ',' ORDER BY id)
-                             FROM imports),
+                            (SELECT string_agg(id::text || ':' || status || ':' || coalesce(mapping::text, ''), ','
+                                               ORDER BY id) FROM imports),
                             (SELECT count(*) FROM import_mappings),
                             (SELECT string_agg(row_to_json(stored)::text, ',' ORDER BY id) FROM push_subscriptions stored),
+                            (SELECT count(*) FROM imported_rows),
+                            (SELECT count(*) FROM import_categories),
+                            (SELECT count(*) FROM event_publication),
                             (SELECT count(*) FROM idempotency_keys))""").query(String.class).single();
     }
 
@@ -846,7 +878,6 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         UUID groupCategory = groupCategoryIn(ana, group);
         UUID strangerGroupCategory = groupCategoryIn(bea, bea.group());
         UUID receipt = idOf(post("/v1/invoices", ana.id(), receipt(ana.account(), ana.category())));
-        UUID statement = idOf(upload(ana.account(), ana.id()));
         return new Fixture(
                 ana,
                 bea,
@@ -862,7 +893,6 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 groupCategory,
                 strangerGroupCategory,
                 receipt,
-                statement,
                 deviceOf(ana.id()));
     }
 
@@ -968,7 +998,10 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 {"name": "Own"}"""));
         UUID rule = idOf(post("/v1/recurring-rules", id, recurringExpense(category, account)));
         UUID transferRule = idOf(post("/v1/recurring-rules", id, recurringTransfer(account, otherAccount)));
-        return new Person(id, account, otherAccount, category, transaction, group, rule, transferRule);
+        UUID statement = idOf(upload(account, id));
+        assertThat(put("/v1/imports/" + statement + "/mapping", id, IMPORT_MAPPING))
+                .hasStatusOk();
+        return new Person(id, account, otherAccount, category, transaction, group, rule, transferRule, statement);
     }
 
     private UUID signedInUser(String name) {
@@ -1074,6 +1107,12 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 .contentType("text/csv")
                 .content("Date;Description;Amount\n05-11-2026;Bakery;-1,20\n")
                 .exchange();
+    }
+
+    /** Confirms the statement's one row, on line 2, with a category or another account. */
+    private MvcTestResult confirm(UUID importId, Person by, String property, UUID id) {
+        return post("/v1/imports/" + importId + "/confirm", by.id(), """
+                {"rows": [{"line": 2, "%s": "%s"}]}""".formatted(property, id));
     }
 
     /** Every POST gets a new {@code Idempotency-Key}; endpoints that take none ignore it. */

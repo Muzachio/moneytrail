@@ -87,6 +87,20 @@ class ExpiredImportsTests extends WorkerIntegrationTest {
         assertThat(importsOf(ana)).containsExactly(recent).doesNotContain(expired);
     }
 
+    /** Its file went when it was recorded; the report stays for good. */
+    @Test
+    void keepsTheReportOfARecordedImport() {
+        UUID recorded = uploaded("30 days");
+        jdbc.sql("""
+                        UPDATE imports SET status = 'RECORDED', content = NULL, recorded = 1, imported_before = 0,
+                                           left_out = 0, unreadable = 0
+                        WHERE id = :id""").param("id", recorded).update();
+
+        job.delete();
+
+        assertThat(importsOf(ana)).containsExactly(recorded);
+    }
+
     @Test
     void skipsTheRunWhileAnotherProcessHoldsTheLock() {
         UUID expired = uploaded("8 days");

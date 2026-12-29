@@ -2,8 +2,10 @@ package io.github.muzachio.moneytrail.imports.internal;
 
 import io.github.muzachio.moneytrail.imports.internal.CsvRecords.CsvRecord;
 import io.github.muzachio.moneytrail.personal.TransactionType;
+import io.github.muzachio.moneytrail.shared.Money;
 import io.github.muzachio.moneytrail.shared.TypedText;
 import java.time.LocalDate;
+import java.util.Currency;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -20,6 +22,11 @@ sealed interface StatementRow {
      */
     record Read(int line, LocalDate occurredOn, String description, long amountMinor, String category)
             implements StatementRow {
+
+        /** How much moved, in either direction. */
+        Money amount() {
+            return new Money(Math.abs(amountMinor), CURRENCY);
+        }
 
         /** What it is until the person says it is a transfer. */
         TransactionType type() {
@@ -39,6 +46,17 @@ sealed interface StatementRow {
 
     /** The longest description a transaction takes (api/openapi.yaml, TransactionDescription). */
     int MAX_DESCRIPTION = 200;
+
+    /** The personal ledger's currency, the only one until M4. */
+    Currency CURRENCY = Currency.getInstance("EUR");
+
+    /** The rows that can be recorded, in the same order. */
+    static List<Read> readable(List<StatementRow> rows) {
+        return rows.stream()
+                .filter(Read.class::isInstance)
+                .map(Read.class::cast)
+                .toList();
+    }
 
     static List<StatementRow> of(Statement statement, ColumnMapping mapping) {
         return statement.rows().stream().map(row -> of(statement, mapping, row)).toList();

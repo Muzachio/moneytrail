@@ -1,6 +1,7 @@
 package io.github.muzachio.moneytrail.personal;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -27,6 +28,17 @@ public interface PersonalTransactions {
      * @return the id of the new transaction, its journal entry's
      */
     UUID record(UUID userId, NewTransaction transaction, TransactionOrigin origin);
+
+    /**
+     * Records several transactions from one source, as {@link #record} does each, all of them or none:
+     * they are all checked before the first is recorded. It locks the balances of every account they
+     * touch at the start, so the person's other transactions wait for this one instead of
+     * deadlocking with it.
+     *
+     * @return the ids of the new transactions, in the same order
+     * @throws TransactionsRefusedException when one of them is refused, with its place in the list
+     */
+    List<UUID> recordAll(UUID userId, List<NewTransaction> transactions, TransactionOrigin origin);
 
     /**
      * Runs the checks of {@link #record} and records nothing, for a module that keeps a transaction
