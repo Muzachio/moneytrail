@@ -28,6 +28,7 @@ import { GroupEntries } from '@/components/groups/GroupEntries'
 import { GroupExpenseDialog } from '@/components/groups/GroupExpenseDialog'
 import { GroupCategoriesDialog } from '@/components/groups/GroupCategoriesDialog'
 import { GroupMirrorDialog } from '@/components/groups/GroupMirrorDialog'
+import { GroupMirrorOffer } from '@/components/groups/GroupMirrorOffer'
 import { InvitePeopleDialog } from '@/components/groups/InvitePeopleDialog'
 import { SettleUpDialog } from '@/components/groups/SettleUpDialog'
 import { GroupSpending } from '@/components/groups/GroupSpending'
@@ -122,6 +123,11 @@ function GroupDetails({ group }: { group: Group }) {
   const [inviteOpener, setInviteOpener] = useState<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [mirroring, setMirroring] = useState(false)
+  const [mirrorOpener, setMirrorOpener] = useState<HTMLElement | null>(null)
+  const openMirror = (opener: HTMLElement | null) => {
+    setMirrorOpener(opener)
+    setMirroring(true)
+  }
   const [categorizing, setCategorizing] = useState(false)
   const [leaving, setLeaving] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -239,7 +245,7 @@ function GroupDetails({ group }: { group: Group }) {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-55">
-              <DropdownMenuItem onSelect={() => setMirroring(true)}>
+              <DropdownMenuItem onSelect={() => openMirror(menuButton)}>
                 <BookUser aria-hidden />
                 {t('groupMirror.menu')}
               </DropdownMenuItem>
@@ -309,6 +315,13 @@ function GroupDetails({ group }: { group: Group }) {
 
       <MyBalanceCard group={group} onSettleUp={onSettleUp} />
 
+      <GroupMirrorOffer
+        group={group}
+        onAccept={openMirror}
+        // The offer is gone; the menu is where the option stays.
+        onDismissed={() => menuButton?.focus()}
+      />
+
       <div
         role="group"
         aria-label={t('groupBalances.tabs.label')}
@@ -377,7 +390,8 @@ function GroupDetails({ group }: { group: Group }) {
         group={group}
         open={mirroring}
         onOpenChange={setMirroring}
-        opener={menuButton}
+        opener={mirrorOpener}
+        menuButton={menuButton}
       />
       <GroupCategoriesDialog
         group={group}

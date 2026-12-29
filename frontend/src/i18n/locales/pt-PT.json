@@ -60,7 +60,7 @@
       "title": "O que fica guardado",
       "google": "Da tua conta Google: o nome, o endereço de email e a foto de perfil. Mais nada.",
       "records": "O que registas: as tuas contas, categorias e movimentos, com todas as alterações. Editar nunca apaga a versão anterior.",
-      "device": "No teu dispositivo: um cookie que mantém a sessão iniciada, um código de segurança contra pedidos forjados e o idioma que escolheste."
+      "device": "No teu dispositivo: um cookie que mantém a sessão iniciada, um código de segurança contra pedidos forjados, o idioma que escolheste e as sugestões que dispensaste."
     },
     "where": {
       "title": "Onde",
@@ -1059,10 +1059,20 @@
     "categoryHint": "Para a tua parte de uma despesa cuja categoria não tens; as outras vão para a tua categoria com o mesmo nome.",
     "turnOn": "Ligar",
     "save": "Guardar",
-    "turnOff": "Desligar"
+    "turnOff": "Desligar",
+    "offer": {
+      "title": "Contar a tua parte nos teus gastos?",
+      "text": "O MoneyTrail pode juntar a tua parte de cada despesa às tuas categorias e tirar o que pagas da tua conta. Só conta a partir do momento em que ligares esta opção, e só tu vês isto.",
+      "dismiss": "Dispensar"
+    }
   },
   "groupShare": {
     "from": "Vem do grupo {{name}}: muda-o no grupo.",
+    "why": {
+      "paid": "Este pagamento acerta o que devias, por isso não é um gasto. O teu gasto é a tua parte das despesas do grupo, contada desde que a registas nas tuas contas.",
+      "received": "Este pagamento devolve-te o que te deviam, por isso não é uma receita.",
+      "forOthers": "Pagaste isto pelos outros e não tens parte nesta despesa, por isso nada disto é gasto teu. Conta para o que o grupo te deve."
+    },
     "openGroup": "Abrir o grupo",
     "changeAccount": "Mudar a conta",
     "paidFrom": "Pago com",

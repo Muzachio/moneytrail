@@ -60,7 +60,7 @@
       "title": "What is stored",
       "google": "From your Google account: your name, email address and profile photo. Nothing else.",
       "records": "What you record: your accounts, categories and transactions, with every change to them. An edit never erases the earlier version.",
-      "device": "On your device: a cookie that keeps you signed in, a security token against forged requests and the language you chose."
+      "device": "On your device: a cookie that keeps you signed in, a security token against forged requests, the language you chose, and which suggestions you dismissed."
     },
     "where": {
       "title": "Where",
@@ -1048,10 +1048,20 @@
     "categoryHint": "For your share of an expense whose category you do not have; the others go to your category with the same name.",
     "turnOn": "Turn on",
     "save": "Save",
-    "turnOff": "Turn off"
+    "turnOff": "Turn off",
+    "offer": {
+      "title": "Count your share in your spending?",
+      "text": "MoneyTrail can add your share of each expense to your own categories, and take what you pay from your account. It counts from the moment you turn it on, and only you see it.",
+      "dismiss": "Dismiss"
+    }
   },
   "groupShare": {
     "from": "From the group {{name}}: change it in the group.",
+    "why": {
+      "paid": "This payment settles what you owed, so it is not spending. Your spending is your share of the group's expenses, counted since you started recording it in your accounts.",
+      "received": "This payment gives you back what you were owed, so it is not income.",
+      "forOthers": "You paid this for the others and have no share in it, so none of it is your spending. It counts in what the group owes you."
+    },
     "openGroup": "Open the group",
     "changeAccount": "Change the account",
     "paidFrom": "Paid from",

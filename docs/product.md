@@ -52,7 +52,8 @@ would build it: immutable entries, idempotent writes, safe concurrency.
 - Group balances per member (who is owed, who owes).
 - **Settle up:** suggests a short list of payments (at most one fewer than the people with a
   balance) that clears all debts, and records settlements.
-- Optional: also record your share as a personal expense in one of your accounts.
+- Optional: also record your share as a personal expense in one of your accounts. The group's page
+  suggests it, since it counts only from the moment it is on.
 
 ### v0.3: automation
 - **Receipt QR scan:** scan the fiscal QR code of a Portuguese receipt and get a prefilled
