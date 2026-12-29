@@ -201,9 +201,13 @@ describe('ApiStatus', () => {
   it('goes on saying online when the API refuses what a page asks for', async () => {
     mockApi()
 
-    renderApp('/groups/00000000-0000-7000-8000-000000000000')
-    await pass(1)
+    renderApp('/groups/00000000-0000-7000-8000-000000000000', { retries: true })
+    // The app asks three more times, 7 seconds in all, but it had its answer from the first.
+    await pass(6)
+    expect(screen.getByText('Loading the group…')).toBeInTheDocument()
+    expect(screen.getByText('API online')).toBeInTheDocument()
 
+    await pass(2)
     expect(
       screen.getByRole('heading', { name: 'This group is not available' }),
     ).toBeInTheDocument()

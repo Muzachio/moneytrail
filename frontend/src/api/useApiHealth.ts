@@ -102,7 +102,7 @@ function isFailing({ state }: Query): boolean {
   return !(failure instanceof ApiError && failure.status < 500)
 }
 
-/** On its way, or held back because the device has no network. */
+/** Nothing came back yet: it is on its way, or held back because the device has no network. */
 function isWaiting({ state }: Query): boolean {
-  return state.fetchStatus !== 'idle'
+  return state.fetchStatus !== 'idle' && state.fetchFailureReason === null
 }
