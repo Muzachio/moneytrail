@@ -1,7 +1,8 @@
 # ADR-0008: Deploy on Fly.io, Neon and Cloudflare Pages
 
 - **Status:** Accepted. How migrations are applied is superseded by
-  [ADR-0009](0009-migrations-as-release-command.md)
+  [ADR-0009](0009-migrations-as-release-command.md), and email by
+  [ADR-0022](0022-push-notifications.md)
 - **Date:** 2026-10-14
 
 ## Context
@@ -18,7 +19,7 @@ learning value is at this stage.
 | DNS and domain | Cloudflare (`app.<domain>`, `api.<domain>`) |
 | Images | GitHub Container Registry |
 | Secrets | Fly secrets and GitHub Actions secrets. Nothing in the repository |
-| Email | Resend free tier |
+| Email | Resend free tier (superseded by [ADR-0022](0022-push-notifications.md): none) |
 | Telemetry | Grafana Cloud free tier |
 
 The GitHub Actions pipeline on `main` runs build and tests, builds the image, scans it,

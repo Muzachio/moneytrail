@@ -82,6 +82,12 @@
       "title": "Asking for a copy or for deletion",
       "ask": "To get a copy of your data, or to have it deleted, ask the maintainer directly. For now this is done by hand; doing it yourself in the app is planned for version 0.4."
     },
+    "notifications": {
+      "title": "Notifications",
+      "kept": "Notifications are off until you turn them on for a phone or computer. MoneyTrail then keeps the address its browser gives for it, the keys that encrypt each notification and the language the app has there. Turning them off deletes all of it.",
+      "delivery": "The company that makes the browser (Google, Apple, Mozilla or Microsoft) delivers them. It knows that MoneyTrail sent something to your device, and when, but cannot read it: only your device can.",
+      "content": "A budget alert says the category, the month and the percentage spent, never an amount, because it may show on a locked screen."
+    },
     "receipts": {
       "title": "Receipts you scan",
       "kept": "From a receipt's QR code, MoneyTrail keeps the shop's tax ID, the document's type, number and unique code (ATCUD), its date, its VAT and its total, with the transaction you record. Nothing else in the code is kept, and neither is the code's text.",

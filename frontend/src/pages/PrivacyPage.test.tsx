@@ -21,6 +21,7 @@ describe('PrivacyPage', () => {
     for (const title of [
       'What is stored',
       'Receipts you scan',
+      'Notifications',
       'Where',
       'Who can see it',
       'No ads, no trackers',
@@ -63,6 +64,20 @@ describe('PrivacyPage', () => {
       screen.getByText(/read on your device and never uploaded/),
     ).toBeInTheDocument()
     expect(screen.getByText(/remembered for you alone/)).toBeInTheDocument()
+    // What is kept about a device, who delivers an alert and what it says (#143, ADR-0022).
+    expect(
+      screen.getByText(
+        'Notifications are off until you turn them on for a phone or computer. MoneyTrail then keeps the address its browser gives for it, the keys that encrypt each notification and the language the app has there. Turning them off deletes all of it.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'The company that makes the browser (Google, Apple, Mozilla or Microsoft) delivers them. It knows that MoneyTrail sent something to your device, and when, but cannot read it: only your device can.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/the month and the percentage spent, never an amount/),
+    ).toBeInTheDocument()
     expect(screen.getByText('Last updated: December 2026')).toBeInTheDocument()
   })
 
@@ -93,6 +108,12 @@ describe('PrivacyPage', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(/guarda o NIF da loja, o tipo, o número/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Notificações' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/mas não a consegue ler: só o teu dispositivo consegue/),
     ).toBeInTheDocument()
   })
 

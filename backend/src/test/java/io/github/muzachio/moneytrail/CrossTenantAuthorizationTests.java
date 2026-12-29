@@ -80,7 +80,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         /** A recurring rule of Ana's (#141). */
         RECURRING_RULE,
         /** A statement Ana uploaded (#147). */
-        IMPORT
+        IMPORT,
+        /** A device Ana turned notifications on for (#143). */
+        DEVICE
     }
 
     /**
@@ -141,8 +143,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
      * paid him back part of what he paid for her, in {@code groupSettlement}. Ana is in a second group
      * too, whose children must not be reached under the first group's path. {@code invite} is a link to
      * Ana's own group. {@code groupCategory} is a category of the first group's own, and {@code
-     * strangerGroupCategory} one of Bea's own group. {@code receipt} is a receipt Ana recorded, and
-     * {@code statement} a file she uploaded.
+     * strangerGroupCategory} one of Bea's own group. {@code receipt} is a receipt Ana recorded, {@code
+     * statement} a file she uploaded, and {@code device} a device she turned notifications on for.
      */
     record Fixture(
             Person ana,
@@ -159,7 +161,8 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             UUID groupCategory,
             UUID strangerGroupCategory,
             UUID receipt,
-            UUID statement) {}
+            UUID statement,
+            UUID device) {}
 
     record Attempt(String who, Person by, UUID id) {}
 
@@ -476,6 +479,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                     new Case(Kind.CATEGORY, (f, by, id) -> post("/v1/invoices", by.id(), receipt(by.account(), id)))),
             entry("getReceipt path.id", new Case(Kind.RECEIPT, (f, by, id) -> get("/v1/invoices/" + id, by.id()))),
             entry(
+                    "removeNotificationDevice path.id",
+                    new Case(Kind.DEVICE, (f, by, id) -> delete("/v1/notifications/devices/" + id, by.id()))),
+            entry(
                     "createRecurringRule body.accountId",
                     new Case(
                             Kind.ACCOUNT,
@@ -724,6 +730,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                                 "the owner using a transaction's id as an import's",
                                 f.ana(),
                                 f.ana().transaction()));
+            case DEVICE ->
+                List.of(
+                        new Attempt("another user's device", f.bea(), f.device()),
+                        new Attempt(
+                                "the owner using a transaction's id as a device's",
+                                f.ana(),
+                                f.ana().transaction()));
         };
     }
 
@@ -741,6 +754,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
             case RECEIPT -> f.receipt();
             case RECURRING_RULE -> f.ana().rule();
             case IMPORT -> f.statement();
+            case DEVICE -> f.device();
         };
     }
 
@@ -792,6 +806,7 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                             (SELECT string_agg(id::text || ':' || coalesce(mapping::text, ''), ',' ORDER BY id)
                              FROM imports),
                             (SELECT count(*) FROM import_mappings),
+                            (SELECT string_agg(row_to_json(stored)::text, ',' ORDER BY id) FROM push_subscriptions stored),
                             (SELECT count(*) FROM idempotency_keys))""").query(String.class).single();
     }
 
@@ -847,7 +862,25 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                 groupCategory,
                 strangerGroupCategory,
                 receipt,
-                statement);
+                statement,
+                deviceOf(ana.id()));
+    }
+
+    /**
+     * A device with the keys of RFC 8291's example, at an address of its own. Registering one answers
+     * 200 and not 201, since it may be an update.
+     */
+    private UUID deviceOf(UUID userId) {
+        MvcTestResult registered = post("/v1/notifications/devices", userId, """
+                {"endpoint": "https://web.push.apple.com/%s", "language": "pt-PT", "keys": {
+                 "p256dh": "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+                 "auth": "BTBZMqHH6r4Tts7J_aSIgg"}}""".formatted(UUID.randomUUID()));
+        assertThat(registered.getResponse().getStatus())
+                .as("setting up the fixture")
+                .isEqualTo(200);
+        String id = JsonPath.read(
+                new String(registered.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8), "$.id");
+        return UUID.fromString(id);
     }
 
     /** A category of {@code groupId}'s own, created by {@code owner} through the API. */

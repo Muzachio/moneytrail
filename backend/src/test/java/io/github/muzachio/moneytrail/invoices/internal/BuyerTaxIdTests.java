@@ -7,32 +7,26 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 
 import com.jayway.jsonpath.JsonPath;
+import io.github.muzachio.moneytrail.CollectedSpans;
 import io.github.muzachio.moneytrail.PostgresIntegrationTest;
 import io.github.muzachio.moneytrail.identity.UserSignedIn;
 import io.github.muzachio.moneytrail.ledger.Account;
 import io.github.muzachio.moneytrail.ledger.LedgerOwner;
 import io.github.muzachio.moneytrail.ledger.LedgerService;
-import io.opentelemetry.context.Context;
-import io.opentelemetry.sdk.trace.ReadWriteSpan;
-import io.opentelemetry.sdk.trace.ReadableSpan;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
-import io.opentelemetry.sdk.trace.SpanProcessor;
-import io.opentelemetry.sdk.trace.data.SpanData;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.tracing.test.autoconfigure.AutoConfigureTracing;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -48,6 +42,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @AutoConfigureMockMvc
 @AutoConfigureTracing
+@Import(CollectedSpans.class)
 @ExtendWith(OutputCaptureExtension.class)
 class BuyerTaxIdTests extends PostgresIntegrationTest {
 
@@ -106,7 +101,7 @@ class BuyerTaxIdTests extends PostgresIntegrationTest {
                 .anySatisfy(span -> assertThat(span.getName()).contains("post"));
         assertThat(spans.ended())
                 .as("trace attributes and events")
-                .allSatisfy(span -> assertThat(describe(span)).doesNotContain(BUYER));
+                .allSatisfy(span -> assertThat(CollectedSpans.describe(span)).doesNotContain(BUYER));
         assertThat(jdbc.sql("SELECT count(*) FROM receipts WHERE user_id = :userId")
                         .param("userId", ana)
                         .query(Long.class)
@@ -155,10 +150,6 @@ class BuyerTaxIdTests extends PostgresIntegrationTest {
             }
         }
         return holding;
-    }
-
-    private static String describe(SpanData span) {
-        return span.getName() + " " + span.getAttributes() + " " + span.getEvents() + " " + span.getStatus();
     }
 
     private static MvcTestResult expect(HttpStatus status, MvcTestResult result) {
@@ -230,42 +221,5 @@ class BuyerTaxIdTests extends PostgresIntegrationTest {
 
     private static String bodyOf(MvcTestResult result) {
         return new String(result.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
-    }
-
-    /** Keeps every span the app ends, as the exporter would receive it. */
-    static final class CollectedSpans implements SpanProcessor {
-
-        private final List<SpanData> ended = new CopyOnWriteArrayList<>();
-
-        List<SpanData> ended() {
-            return List.copyOf(ended);
-        }
-
-        @Override
-        public void onStart(Context parentContext, ReadWriteSpan span) {}
-
-        @Override
-        public boolean isStartRequired() {
-            return false;
-        }
-
-        @Override
-        public void onEnd(ReadableSpan span) {
-            ended.add(span.toSpanData());
-        }
-
-        @Override
-        public boolean isEndRequired() {
-            return true;
-        }
-    }
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class SpanCollection {
-
-        @Bean
-        CollectedSpans collectedSpans() {
-            return new CollectedSpans();
-        }
     }
 }

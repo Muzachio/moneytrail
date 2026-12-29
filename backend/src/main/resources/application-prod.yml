@@ -44,6 +44,13 @@ moneytrail:
   sign-in:
     invite-only: true
     invited-emails: ${MONEYTRAIL_INVITED_EMAILS:}
+  # Notifications really go out (ADR-0022), signed with the app's key pair, a Fly secret made by
+  # backend/tools/PushKeys.java (docs/deploy.md). No default: without it every alert would fail with
+  # nobody watching. The release command reads the same settings, so a missing secret stops the deploy
+  # there, while the running version keeps serving.
+  push:
+    enabled: true
+    keys: ${MONEYTRAIL_PUSH_KEYS}
 
 # Traces, metrics and logs to Grafana Cloud's OTLP gateway (ADR-0008). GRAFANA_OTLP_ENDPOINT is
 # the stack's gateway (backend/fly.toml); GRAFANA_OTLP_AUTHORIZATION, "Basic <base64 of

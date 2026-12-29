@@ -61,8 +61,9 @@ would build it: immutable entries, idempotent writes, safe concurrency.
   app learns `merchant tax ID → name + category` for each person.
 - **Recurring transactions** (rent, salary, subscriptions): weekly, monthly or yearly, recorded on
   their day by a daily job. Each one is an ordinary transaction you can edit or reverse.
-- **Budgets** per expense category per month, with the progress on the Summary and an email alert
-  at 80% and 100%, once per month. The email never shows an amount and can be turned off.
+- **Budgets** per expense category per month, with the progress on the Summary and a notification on
+  the phone at 80% and 100%, once per month. It never shows an amount, and each person chooses the
+  devices that get it.
 - **CSV import** of bank statements into an account: column mapping remembered per account, rows
   imported before skipped, likely duplicates left for you to decide, all rows recorded or none. The
   file is deleted once imported, and after 7 days at most.

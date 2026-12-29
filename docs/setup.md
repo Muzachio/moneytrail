@@ -41,7 +41,6 @@ you'd rather not expose your personal email.
 | Cloudflare | Domain DNS + Pages for the frontend | M0 |
 | A domain (~€10/year) | Same-site cookies, nicer link for the CV | M0 |
 | Grafana Cloud | Logs, metrics, traces (free tier) | M0 |
-| Resend | Budget alert emails (free tier) | M3 |
 
 ## 3. Running locally (once M0 exists)
 

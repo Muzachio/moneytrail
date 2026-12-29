@@ -24,6 +24,14 @@ const sections = [
     ],
   },
   {
+    title: 'privacy.notifications.title',
+    points: [
+      'privacy.notifications.kept',
+      'privacy.notifications.delivery',
+      'privacy.notifications.content',
+    ],
+  },
+  {
     title: 'privacy.where.title',
     points: [
       'privacy.where.servers',

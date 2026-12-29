@@ -1,6 +1,7 @@
 # ADR-0020: Budgets and alerts
 
-- **Status:** Accepted
+- **Status:** Accepted. How the alerts are sent, what they say and turning them off are superseded by
+  [ADR-0022](0022-push-notifications.md)
 - **Date:** 2026-12-16
 - **Related:** [ADR-0011](0011-reports-read-the-ledger-tables.md),
   [ADR-0014](0014-activity-feed-through-the-outbox.md),
@@ -51,6 +52,8 @@ sends (#143).
   an import of a year of statements would otherwise send dozens.
 
 ### Sent through Resend
+Superseded by [ADR-0022](0022-push-notifications.md): push notifications, no email.
+
 - The email goes through [Resend](https://resend.com)'s API (free plan: 3,000 emails a month, 100 a
   day), from a domain under `muzachio.dev` with SPF, DKIM and DMARC, and with open and click
   tracking off: the app has no third-party trackers (product.md). The sender lives in `shared` and,
@@ -64,6 +67,8 @@ sends (#143).
   emails.
 
 ### What the email says, and turning it off
+Superseded by [ADR-0022](0022-push-notifications.md), which keeps the text without an amount.
+
 - It names the category, the month and the threshold ("Food reached 80% of its budget for
   December"), links to the app, and **never shows an amount**: an email sits in an inbox, a provider
   reads it and anyone can forward it.
