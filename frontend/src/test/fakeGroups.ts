@@ -17,11 +17,18 @@ import type { CurrentUser } from '@/api/session'
 import type { Money } from '@/lib/money'
 import {
   fakeGroupExpenses,
+  type GroupChange,
+  sharesOf,
   type TestExpense,
   type TestGroupCategory,
   type TestSettlement,
 } from './fakeGroupExpenses'
-import { fakeSettlements, type TestActivity } from './fakeSettlements'
+import {
+  activityOf,
+  fakeSettlements,
+  type TestActivity,
+} from './fakeSettlements'
+import { add } from './fakeTransactions'
 
 /** An invented member of a group. */
 export function testMember(
@@ -61,7 +68,7 @@ export function testToken(seed = Math.random().toString(36).slice(2)) {
     .slice(0, 43)
 }
 
-/** What a handler answers, which `mockApi` turns into openapi-fetch's shape. */
+/** What the in-memory API answers, which `mockApi` turns into openapi-fetch's shape. */
 export type FakeAnswer = { status: number; data?: unknown; code?: string }
 
 type Init = {
@@ -87,7 +94,8 @@ type Init = {
  * The groups and invites part of the fake API: groups the signed-in person is a member of, their
  * invite links, and the lookup and accept of a token, kept in memory as the real API keeps them,
  * and the groups' expenses and payments (`fakeGroupExpenses`). Group ids of other people's groups
- * answer `group_not_found`, as for a stranger.
+ * answer `group_not_found`, as for a stranger. What is recorded or reversed moves the person's
+ * balance and adds to the feed, and then `onChange` hears of it.
  */
 export function fakeGroups(
   groups: TestGroup[],
@@ -98,6 +106,7 @@ export function fakeGroups(
   activity: TestActivity[] = [],
   formerMembers: Profile[] = [],
   groupCategories: TestGroupCategory[] = [],
+  onChange: (group: TestGroup, change: GroupChange) => void = () => {},
 ) {
   const state = {
     groups: groups.map((group) => ({ ...group })),
@@ -105,16 +114,42 @@ export function fakeGroups(
     /** Groups the person is not in (yet): what an invite to someone else's group leads to. */
     others: [] as TestGroup[],
   }
-  const expensesFake = fakeGroupExpenses(expenses, settlements, groupCategories)
+  const expensesFake = fakeGroupExpenses(
+    expenses,
+    settlements,
+    groupCategories,
+    changed,
+  )
   const settlementsFake = fakeSettlements(
     expensesFake.state,
     activity,
     formerMembers,
+    changed,
   )
 
   const me: GroupMember | undefined = user
-    ? { userId: user.id, name: user.name, joinedAt: '2026-11-27T09:00:00Z' }
+    ? { userId: user.id, name: user.name, joinedAt: new Date().toISOString() }
     : undefined
+
+  function changed(groupId: string, change: GroupChange) {
+    const group = find(groupId)!
+    const moved = (entry: GroupChange['recorded']) => {
+      if (entry === undefined) {
+        return 0
+      }
+      const { paid, share } = sharesOf(entry, me?.userId)
+      return paid - share
+    }
+    group.myBalance = add(
+      group.myBalance,
+      moved(change.recorded) - moved(change.reversed),
+    )
+    settlementsFake.state.activity.push(
+      activityOf(group.id, me!.userId, change),
+    )
+    onChange(group, change)
+  }
+
   const isMember = (group: TestGroup) =>
     me !== undefined &&
     group.members.some((member) => member.userId === me.userId)
@@ -231,9 +266,18 @@ export function fakeGroups(
         const group = testGroup({
           name: name.trim(),
           currency,
+          createdAt: new Date().toISOString(),
           members: me ? [{ ...me }] : [],
         })
         state.groups.push(group)
+        settlementsFake.state.activity.push({
+          id: crypto.randomUUID(),
+          groupId: group.id,
+          kind: 'GROUP_CREATED',
+          actorId: me!.userId,
+          occurredAt: group.createdAt,
+          groupName: group.name,
+        })
         return { status: 201, data: detail(group) }
       }
       case '/v1/groups/{id}/expenses': {
@@ -382,7 +426,7 @@ export function fakeGroups(
     }
     if (archived !== undefined) {
       group.archived = archived
-      group.archivedAt = archived ? '2026-11-27T12:00:00Z' : undefined
+      group.archivedAt = archived ? new Date().toISOString() : undefined
     }
     return { status: 200, data: detail(group) }
   }

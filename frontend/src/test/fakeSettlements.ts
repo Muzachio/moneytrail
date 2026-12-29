@@ -8,7 +8,11 @@ import type {
 } from '@/api/groupSettlements'
 import type { GroupMember, Profile } from '@/api/groups'
 import type { FakeAnswer } from './fakeGroups'
-import type { TestExpense, TestSettlement } from './fakeGroupExpenses'
+import type {
+  GroupChange,
+  TestExpense,
+  TestSettlement,
+} from './fakeGroupExpenses'
 
 /** An invented item of a group's activity feed. */
 export type TestActivity = ActivityItem & { groupId: string }
@@ -29,6 +33,48 @@ export function testActivity(
   }
 }
 
+/** The feed's item for what `actorId` just did in the group. */
+export function activityOf(
+  groupId: string,
+  actorId: string,
+  { type, reversed, recorded }: GroupChange,
+): TestActivity {
+  const entry = (recorded ?? reversed)!
+  const added = type === 'EXPENSE' ? 'EXPENSE_ADDED' : 'SETTLEMENT_RECORDED'
+  return {
+    id: crypto.randomUUID(),
+    groupId,
+    kind:
+      recorded === undefined
+        ? `${type}_REVERSED`
+        : reversed === undefined
+          ? added
+          : `${type}_EDITED`,
+    actorId,
+    occurredAt: new Date().toISOString(),
+    subjectId: entry.id,
+    amount: entry.amount,
+    occurredOn: entry.occurredOn,
+    ...('split' in entry
+      ? {
+          description: entry.description,
+          category: entry.category,
+          groupCategory: entry.groupCategory,
+          paidBy: entry.paidBy,
+        }
+      : { from: entry.from, to: entry.to }),
+    ...(recorded !== undefined &&
+      reversed !== undefined && {
+        previousAmount: reversed.amount,
+        ...('split' in reversed && {
+          previousDescription: reversed.description,
+          previousCategory: reversed.category,
+          previousGroupCategory: reversed.groupCategory,
+        }),
+      }),
+  }
+}
+
 type Group = {
   id: string
   currency: string
@@ -44,13 +90,14 @@ type Versions = {
 /**
  * The balances, settle-up and payments part of the fake API, on the same expenses and payments as
  * `fakeGroupExpenses`: each member's balance worked out from what is in effect, the greedy
- * suggestions of ADR-0012, payments recorded and reversed with their trail, and the activity feed
- * a test gives it.
+ * suggestions of ADR-0012, payments recorded and reversed with their trail, and the activity feed.
+ * `changed` hears of every payment a request records or reverses.
  */
 export function fakeSettlements(
   shared: Versions,
   activity: readonly TestActivity[],
   formerMembers: readonly Profile[],
+  changed: (groupId: string, change: GroupChange) => void,
 ) {
   const state = {
     /** The trail of each payment, by the id of its first version. */
@@ -178,7 +225,6 @@ export function fakeSettlements(
       if (body.amount.currency !== group.currency) {
         return { status: 422, code: 'currency_mismatch' }
       }
-      clock += 60_000
       const version: TestSettlement = {
         id: crypto.randomUUID(),
         groupId: group.id,
@@ -187,13 +233,14 @@ export function fakeSettlements(
         from: body.from,
         to: body.to,
         recordedBy: me,
-        recordedAt: new Date(clock).toISOString(),
+        recordedAt: new Date().toISOString(),
         edited: false,
         reversed: false,
       }
       shared.settlements.push(version)
       state.roots.set(version.id, version.id)
       state.trails.set(version.id, [recordedStep(version)])
+      changed(group.id, { type: 'SETTLEMENT', recorded: version })
       return { status: 201, data: copy(version) }
     },
 
@@ -216,15 +263,15 @@ export function fakeSettlements(
         return { status: 409, code: 'group_settlement_already_reversed' }
       }
       version.reversed = true
-      clock += 60_000
       state.trails.get(state.roots.get(version.id)!)!.push({
         entryId: crypto.randomUUID(),
         action: 'REVERSED',
         amount: { ...version.amount },
         recordedBy: me,
-        recordedAt: new Date(clock).toISOString(),
+        recordedAt: new Date().toISOString(),
         reversesEntryId: version.id,
       })
+      changed(group.id, { type: 'SETTLEMENT', reversed: version })
       return { status: 200, data: detail(version) }
     },
 

@@ -24,9 +24,35 @@ export type TestGroupCategory = GroupCategory & { groupId: string }
 /** An invented payment between two members of a group. */
 export type TestSettlement = Settlement & { groupId: string }
 
+/** What a request did in a group: recorded an entry, reversed one, or replaced one by another. */
+export type GroupChange = {
+  type: 'EXPENSE' | 'SETTLEMENT'
+  reversed?: TestExpense | TestSettlement
+  recorded?: TestExpense | TestSettlement
+}
+
+/** What an entry was for one member: how much they paid, and their share or what they were paid. */
+export function sharesOf(
+  entry: TestExpense | TestSettlement,
+  member: string | undefined,
+) {
+  const amount = entry.amount.amountMinor
+  return 'split' in entry
+    ? {
+        paid: entry.paidBy === member ? amount : 0,
+        share:
+          entry.split.members.find(({ userId }) => userId === member)?.share
+            .amountMinor ?? 0,
+      }
+    : {
+        paid: entry.from === member ? amount : 0,
+        share: entry.to === member ? amount : 0,
+      }
+}
+
 let clock = Date.parse('2026-11-14T12:00:00Z')
 
-/** One minute after the last one: versions recorded one after another keep their order. */
+/** One minute after the last one: invented versions keep the order a test makes them in. */
 function nextInstant() {
   clock += 60_000
   return new Date(clock).toISOString()
@@ -175,11 +201,13 @@ type Group = {
 /**
  * The expenses part of the fake API: each version of each expense with the trail it belongs to,
  * recorded, reversed and edited as the real API does it, and the group's payments for its list.
+ * `changed` hears of everything a request records or reverses.
  */
 export function fakeGroupExpenses(
   expenses: readonly TestExpense[],
   settlements: readonly TestSettlement[],
-  groupCategories: readonly TestGroupCategory[] = [],
+  groupCategories: readonly TestGroupCategory[],
+  changed: (groupId: string, change: GroupChange) => void,
 ) {
   const state = {
     categories: groupCategories.map((category) => ({ ...category })),
@@ -218,7 +246,7 @@ export function fakeGroupExpenses(
           amount: { ...reversed.amount },
           ...categoryOf(reversed),
           recordedBy: by ?? reversed.recordedBy,
-          recordedAt: nextInstant(),
+          recordedAt: new Date().toISOString(),
           reversesEntryId: reversed.id,
         }
   }
@@ -326,7 +354,7 @@ export function fakeGroupExpenses(
       paidBy: body.paidBy,
       split: split.split,
       recordedBy: me,
-      recordedAt: nextInstant(),
+      recordedAt: new Date().toISOString(),
       edited,
       reversed: false,
     }
@@ -399,6 +427,7 @@ export function fakeGroupExpenses(
       }
       state.roots.set(version.id, version.id)
       state.trails.set(version.id, [step(version, 'RECORDED')])
+      changed(group.id, { type: 'EXPENSE', recorded: version })
       return { status: 201, data: copy(version) }
     },
 
@@ -615,6 +644,11 @@ export function fakeGroupExpenses(
         state.roots.set(correction.id, root)
         trail.push(step(correction, 'CORRECTED'))
       }
+      changed(group.id, {
+        type: 'EXPENSE',
+        reversed: version,
+        recorded: correction,
+      })
       return { status: 200, data: detail(correction ?? version) }
     },
   }
