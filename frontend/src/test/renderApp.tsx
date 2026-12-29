@@ -8,10 +8,12 @@ import { routes } from '@/routes'
  * Renders the real routes at `path`, with a fresh query cache per test. Returns the router too, to
  * check where the app went, the fragment of the address included.
  */
-export function renderApp(path = '/') {
+export function renderApp(path = '/', { retries = false } = {}) {
   const queryClient = createQueryClient()
-  // A test that makes a request fail sees the error at once.
-  queryClient.setDefaultOptions({ queries: { retry: false } })
+  if (!retries) {
+    // A test that makes a request fail sees the error at once.
+    queryClient.setDefaultOptions({ queries: { retry: false } })
+  }
   const router = createMemoryRouter(routes, { initialEntries: [path] })
   return {
     ...render(
