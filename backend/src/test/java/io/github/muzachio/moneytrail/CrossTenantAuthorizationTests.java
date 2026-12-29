@@ -1094,8 +1094,12 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
         return UUID.fromString(id);
     }
 
+    /**
+     * With {@code csrf()} because of the export: a GET needs no token, but without it the export
+     * creates a session ({@link CsrfTokenRepositoryRestorer}).
+     */
     private MvcTestResult get(String uri, UUID userId) {
-        return mvc.get().uri(uri).with(user(userId.toString())).exchange();
+        return mvc.get().uri(uri).with(user(userId.toString())).with(csrf()).exchange();
     }
 
     /** An invented statement of one row, into {@code accountId}. */
