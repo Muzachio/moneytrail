@@ -317,7 +317,12 @@ class TransactionExportApiTests extends PostgresIntegrationTest {
     }
 
     private MvcTestResult export(UUID userId, String query) {
-        return mvc.get().uri(EXPORT + "?" + query).with(user(userId.toString())).exchange();
+        return mvc.get()
+                .uri(EXPORT + "?" + query)
+                .with(user(userId.toString()))
+                // A GET needs no token, but without it the export creates a session (CsrfTokenRepositoryRestorer).
+                .with(csrf())
+                .exchange();
     }
 
     private UUID createAccount(String type, String name, long openingBalance) {

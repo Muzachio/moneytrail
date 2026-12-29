@@ -395,6 +395,8 @@ class ConfirmImportApiTests extends ImportsIntegrationTest {
                 .uri("/v1/transactions/export?from=2026-11-01&to=2026-11-30&accountId=" + accountId + "&language="
                         + language)
                 .with(user(ana.toString()))
+                // A GET needs no token, but without it the export creates a session (CsrfTokenRepositoryRestorer).
+                .with(csrf())
                 .exchange();
         assertThat(exported).hasStatusOk();
         return new String(exported.getResponse().getContentAsByteArray(), StandardCharsets.UTF_8);
