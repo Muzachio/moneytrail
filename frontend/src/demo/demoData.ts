@@ -260,6 +260,18 @@ export function demoApi(language: Language, today: Day) {
       },
     },
     recurringRules,
+    // Late in the month: one close to its limit, one at 80% of it and one over.
+    budgets: (
+      [
+        ['food', 30000],
+        ['transport', 5000],
+        ['leisure', 2500],
+      ] as const
+    ).map(([key, cents]) => ({
+      categoryId: category(key),
+      month: months[0],
+      limit: euros(cents),
+    })),
     ...weekendInPorto(text, today),
   })
   // The accounts were given their first balances: what the six months moved comes on top.

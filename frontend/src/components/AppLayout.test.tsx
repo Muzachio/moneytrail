@@ -17,6 +17,7 @@ describe('AppLayout', () => {
     expect(nav).toHaveTextContent('Summary')
     expect(nav).toHaveTextContent('Accounts')
     expect(nav).toHaveTextContent('Transactions')
+    expect(nav).toHaveTextContent('Budgets')
     expect(
       screen.getByRole('heading', { level: 1, name: 'Summary' }),
     ).toBeInTheDocument()

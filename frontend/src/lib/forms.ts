@@ -102,6 +102,8 @@ export function apiErrorMessage(error: unknown, t: TFunction): string {
     case 'receipt_not_found':
     case 'recurring_rule_not_found':
       return t('errors.notFound')
+    case 'push_service_not_supported':
+      return t('errors.pushServiceNotSupported')
     case 'invalid_period':
       return t('errors.invalidPeriod')
     case 'import_file_too_large':

@@ -26,6 +26,8 @@
   --color-invested: var(--invested);
   --color-saved: var(--saved);
   --color-taken-text: var(--taken-text);
+  --color-over: var(--over);
+  --color-over-text: var(--over-text);
   --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
@@ -100,6 +102,10 @@
   --invested: #6250d6;
   --saved: #1baf7a;
   --taken-text: #b45309;
+  /* A budget past its limit (#145): orange for its bar, and a darker one for the amount (5.2:1 on
+     white). Red stays for what deletes or fails. */
+  --over: #ea580c;
+  --over-text: #c2410c;
 }
 
 .dark {
@@ -141,6 +147,8 @@
   --invested: #9085e9;
   --saved: #199e70;
   --taken-text: #f59e0b;
+  --over: #f97316;
+  --over-text: #fb923c;
 }
 
 @layer base {

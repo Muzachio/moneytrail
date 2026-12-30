@@ -3,7 +3,26 @@ import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Logo } from '@/components/Logo'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { dismissInstall, install, useInstallWay } from './install'
+
+/** How to add MoneyTrail to the Home Screen of an iPhone or iPad. */
+export function IosInstallSteps({ className }: { className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <ol className={cn('flex flex-col gap-1.5', className)}>
+      <li className="flex items-start gap-2">
+        <Share aria-hidden className="mt-0.5 size-4 flex-none" />
+        <span>{t('install.ios.share')}</span>
+      </li>
+      <li className="flex items-start gap-2">
+        <SquarePlus aria-hidden className="mt-0.5 size-4 flex-none" />
+        <span>{t('install.ios.addToHomeScreen')}</span>
+      </li>
+      <li className="flex items-start gap-2 pl-6">{t('install.ios.add')}</li>
+    </ol>
+  )
+}
 
 /**
  * The offer to install MoneyTrail on the device, at the top of every page until it is installed or
@@ -36,19 +55,7 @@ export function InstallPrompt() {
               {t('install.description')}
             </p>
           ) : (
-            <ol className="flex flex-col gap-1.5 text-sm text-muted-foreground">
-              <li className="flex items-start gap-2">
-                <Share aria-hidden className="mt-0.5 size-4 flex-none" />
-                <span>{t('install.ios.share')}</span>
-              </li>
-              <li className="flex items-start gap-2">
-                <SquarePlus aria-hidden className="mt-0.5 size-4 flex-none" />
-                <span>{t('install.ios.addToHomeScreen')}</span>
-              </li>
-              <li className="flex items-start gap-2 pl-6">
-                {t('install.ios.add')}
-              </li>
-            </ol>
+            <IosInstallSteps className="text-sm text-muted-foreground" />
           )}
         </div>
         <div className="flex flex-wrap gap-2">

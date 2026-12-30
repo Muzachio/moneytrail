@@ -1,11 +1,12 @@
 import { ChartColumn, Landmark, Plus, ScanLine } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useSearchParams } from 'react-router'
+import { Link } from 'react-router'
 import { useMonthSummary } from '@/api/reports'
 import { useNewTransaction, useScanReceipt } from '@/components/newTransaction'
 import { LoadFailed, Loading } from '@/components/QueryState'
 import { AccountsCard } from '@/components/summary/AccountsCard'
+import { BudgetsCard, NoBudgetsCard } from '@/components/summary/BudgetsCard'
 import {
   CategorySpendingCard,
   TopCategoriesCard,
@@ -16,35 +17,23 @@ import { TrendCard } from '@/components/summary/TrendCard'
 import { MonthSwitcher } from '@/components/transactions/TransactionFilters'
 import { useLedgerNames } from '@/components/transactions/useLedgerNames'
 import { Button } from '@/components/ui/button'
-import { formatMonth, isMonth, type Month, monthOf, today } from '@/lib/dates'
+import { formatMonth, type Month, monthOf, today } from '@/lib/dates'
+import { useMonth } from '@/lib/useMonth'
 import { useWideScreen } from '@/lib/useWideScreen'
 import { cn } from '@/lib/utils'
 
 /**
- * The month in the page's address, `/?month=2026-09`, so that a reload or Back shows the same one.
- * The current month is the default and is not written; a month after it has nothing to show.
- */
-function useMonth() {
-  const [params, setParams] = useSearchParams()
-  const latest = monthOf(today())
-  const asked = params.get('month') ?? ''
-  const month = isMonth(asked) && asked <= latest ? asked : latest
-  const change = (next: Month) =>
-    // Switching months changes the view, not the place: Back leaves the page.
-    setParams(next === latest ? {} : { month: next }, { replace: true })
-  return { month, latest, change }
-}
-
-/**
  * The Summary page of the design canvas. On a wide screen: the month's income, spending and net,
- * its spending by category, the six-month trend, the latest transactions and the accounts. On a
- * phone, shorter: what was spent and kept, the top categories and the latest transactions.
+ * its budgets, its spending by category, the six-month trend, the latest transactions and the
+ * accounts. On a phone, shorter: what was spent and kept, the budgets, the top categories and the
+ * latest transactions.
  */
 export function SummaryPage() {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
   const wide = useWideScreen()
-  const { month, latest, change } = useMonth()
+  const latest = monthOf(today())
+  const { month, change } = useMonth(latest)
 
   return (
     <div className="flex flex-col gap-4 sm:gap-6">
@@ -114,10 +103,23 @@ function Summary({ month, wide }: { month: Month; wide: boolean }) {
     data.count === 0 &&
     data.trend.income.amountMinor === 0 &&
     data.trend.spending.amountMinor === 0
+  const budgets = data.budgets.length > 0 && (
+    <BudgetsCard
+      budgets={data.budgets}
+      month={current ? undefined : shown}
+      wide={wide}
+    />
+  )
+  // On a wide screen the navigation has the page of the budgets; on a phone, only this card does.
+  const noBudgets = !wide && current && data.budgets.length === 0 && (
+    <NoBudgetsCard />
+  )
   if (nothingYet) {
     return (
       <div className="flex flex-col gap-4">
         <NothingYet hasAccounts={accounts.length > 0} />
+        {budgets}
+        {accounts.length > 0 && noBudgets}
         {wide && accounts.length > 0 && <AccountsCard accounts={accounts} />}
       </div>
     )
@@ -146,6 +148,7 @@ function Summary({ month, wide }: { month: Month; wide: boolean }) {
             period={data.period}
             count={data.count}
           />
+          {budgets}
           <div className="flex flex-wrap items-stretch gap-4">
             <CategorySpendingCard
               className="flex-[7_1_32.5rem]"
@@ -179,6 +182,7 @@ function Summary({ month, wide }: { month: Month; wide: boolean }) {
             allocation={data.allocation}
             month={shown}
           />
+          {budgets}
           <TopCategoriesCard
             categories={data.categories}
             spending={data.totals.spending}
@@ -191,6 +195,7 @@ function Summary({ month, wide }: { month: Month; wide: boolean }) {
             month={shown}
             transactionsLink={transactionsLink}
           />
+          {noBudgets}
         </>
       )}
     </div>

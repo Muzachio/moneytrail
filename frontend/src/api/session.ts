@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiBaseUrl, withCookies } from './client'
 import { csrfHeaders } from './csrf'
 import { deployRetries } from './deployRetries'
+import { forgetDevice } from './notifications'
 import type { components } from './schema'
 
 export type CurrentUser = components['schemas']['CurrentUser']
@@ -32,11 +33,15 @@ export function useCurrentUser() {
   })
 }
 
-/** Ends the session on the server (Spring Security's POST /logout, which needs the CSRF token). */
+/**
+ * Ends the session on the server (Spring Security's POST /logout, which needs the CSRF token), after
+ * turning off this device's notifications, which are the leaving person's.
+ */
 export function useSignOut() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async () => {
+      await forgetDevice(queryClient)
       const response = await fetch(new URL('/logout', apiBaseUrl), {
         method: 'POST',
         headers: csrfHeaders(),

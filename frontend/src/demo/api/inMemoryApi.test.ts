@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account } from '@/api/accounts'
+import type { Budget } from '@/api/budgets'
 import type { ActivityItem, MemberBalance } from '@/api/groupSettlements'
 import type { GroupExpense } from '@/api/groupExpenses'
 import type { GroupSummary } from '@/api/groups'
@@ -217,6 +218,76 @@ describe('inMemoryApi', () => {
     expect(api.account('Porto weekend').balance).toEqual(euros(-1500))
     expect(api.account('Porto weekend').balance).toEqual(api.groupBalance())
   })
+
+  it('keeps a budget from the month it was set in until it changes', () => {
+    const { ask, category, account } = ana()
+    const food = { params: { path: { categoryId: category('food').id } } }
+    const budgets = (month: string) =>
+      ask<{ items: Budget[] }>('GET', '/v1/budgets', {
+        params: { query: { month } },
+      }).items
+
+    ask('PUT', '/v1/budgets/{categoryId}', {
+      ...food,
+      body: { limit: euros(10000) },
+    })
+    expect(budgets('2026-09')).toEqual([])
+    expect(budgets('2026-10')).toEqual([
+      {
+        categoryId: category('food').id,
+        key: 'food',
+        icon: 'utensils',
+        limit: euros(10000),
+        spent: euros(9442),
+        left: euros(558),
+      },
+    ])
+
+    // What is recorded counts, and the limit goes on into the next months.
+    ask('POST', '/v1/transactions', {
+      body: {
+        type: 'EXPENSE',
+        description: 'Groceries',
+        amount: euros(1000),
+        occurredOn: '2026-10-25',
+        categoryId: category('food').id,
+        accountId: account('Wallet').id,
+      },
+    })
+    expect(budgets('2026-10')[0].left).toEqual(euros(-442))
+    vi.setSystemTime(new Date('2026-11-10T12:00:00Z'))
+    expect(budgets('2026-11')[0].spent).toEqual(euros(0))
+
+    ask('DELETE', '/v1/budgets/{categoryId}', food)
+    expect(budgets('2026-11')).toEqual([])
+    expect(budgets('2026-10')).toHaveLength(1)
+  })
+
+  it.each([
+    ['salary', false, 422, 'category_kind_mismatch'],
+    ['food', true, 422, 'category_archived'],
+    [undefined, false, 404, 'category_not_found'],
+  ])(
+    'refuses a budget for %s (archived: %s)',
+    (key, archived, status, code) => {
+      const data = october()
+      if (key !== undefined) {
+        data.category(key).archived = archived
+      }
+      const api = inMemoryApi(data)
+
+      expect(
+        api.request('PUT', '/v1/budgets/{categoryId}', {
+          params: {
+            path: {
+              categoryId: key === undefined ? 'none' : data.category(key).id,
+            },
+          },
+          body: { limit: euros(10000) },
+        }),
+      ).toEqual({ status, code })
+    },
+  )
 
   it('exports the transactions, one row for each account they move', async () => {
     const { ask, checking } = ana()
