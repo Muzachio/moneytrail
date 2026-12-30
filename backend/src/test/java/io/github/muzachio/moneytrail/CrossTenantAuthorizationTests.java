@@ -498,6 +498,13 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                     "removeNotificationDevice path.id",
                     new Case(Kind.DEVICE, (f, by, id) -> delete("/v1/notifications/devices/" + id, by.id()))),
             entry(
+                    "setBudget path.categoryId",
+                    new Case(Kind.CATEGORY, (f, by, id) -> put("/v1/budgets/" + id, by.id(), """
+                    {"limit": {"amountMinor": 30000, "currency": "EUR"}}"""))),
+            entry(
+                    "removeBudget path.categoryId",
+                    new Case(Kind.CATEGORY, (f, by, id) -> delete("/v1/budgets/" + id, by.id()))),
+            entry(
                     "createRecurringRule body.accountId",
                     new Case(
                             Kind.ACCOUNT,
@@ -836,6 +843,9 @@ class CrossTenantAuthorizationTests extends PostgresIntegrationTest {
                                                ORDER BY id) FROM imports),
                             (SELECT count(*) FROM import_mappings),
                             (SELECT string_agg(row_to_json(stored)::text, ',' ORDER BY id) FROM push_subscriptions stored),
+                            (SELECT string_agg(row_to_json(stored)::text, ','
+                                               ORDER BY user_id, category_id, from_month) FROM budgets stored),
+                            (SELECT count(*) FROM budget_alerts),
                             (SELECT count(*) FROM imported_rows),
                             (SELECT count(*) FROM import_categories),
                             (SELECT count(*) FROM event_publication),

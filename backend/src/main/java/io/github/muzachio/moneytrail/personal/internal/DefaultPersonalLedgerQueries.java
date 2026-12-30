@@ -19,6 +19,7 @@ import io.github.muzachio.moneytrail.personal.CategoryNames;
 import io.github.muzachio.moneytrail.personal.PersonalLedgerQueries;
 import io.github.muzachio.moneytrail.personal.TransactionOrigin;
 import io.github.muzachio.moneytrail.personal.TransactionType;
+import io.github.muzachio.moneytrail.personal.TranslatedName;
 import io.github.muzachio.moneytrail.shared.Money;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -69,6 +70,14 @@ class DefaultPersonalLedgerQueries implements PersonalLedgerQueries {
                     category.name(),
                     category.icon().value());
         }));
+    }
+
+    @Override
+    public Optional<TranslatedName> categoryName(UUID ledgerId, UUID categoryId) {
+        return categories.inLedger(ledgerId).stream()
+                .filter(category -> category.id().equals(categoryId))
+                .map(UserCategory::translatedName)
+                .findFirst();
     }
 
     /** {@link UserAccount.Type#of} decides which accounts are the user's, as for the accounts endpoint. */

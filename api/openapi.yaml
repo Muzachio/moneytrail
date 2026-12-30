@@ -64,6 +64,10 @@ tags:
     description: |
       Rules that record the same expense, income or transfer every week, month or year, on its day:
       rent, salary, subscriptions (docs/adr/0018-automated-transactions.md).
+  - name: budgets
+    description: |
+      What the signed-in user means to spend at most in an expense category each month, with an alert
+      at 80% and at 100% (docs/adr/0020-budgets-and-alerts.md).
   - name: imports
     description: |
       Bank statements in CSV, read into one account and reviewed before anything is recorded
@@ -1810,6 +1814,92 @@ paths:
           $ref: '#/components/responses/IdempotencyKeyInUse'
         '422':
           $ref: '#/components/responses/RecurringRuleRefused'
+  /v1/budgets:
+    get:
+      operationId: listBudgets
+      tags: [budgets]
+      summary: List a month's budgets, with what was spent and what is left
+      description: |
+        Every budget in effect in the month, in the order the categories were created: the limit it
+        had then, what was spent in its category in the whole month and what is left. A category
+        without a limit in the month is left out; an archived category with one is not.
+
+        The spending is the one `GET /v1/reports/spending` gives the category for that month, so the
+        user's share of a group's expense counts and a reversed transaction does not.
+      parameters:
+        - name: month
+          in: query
+          description: The calendar month, `YYYY-MM`. The current month in Europe/Lisbon when absent.
+          schema:
+            type: string
+            pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+            example: '2026-12'
+      responses:
+        '200':
+          description: The month's budgets.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+  /v1/budgets/{categoryId}:
+    parameters:
+      - $ref: '#/components/parameters/BudgetCategoryId'
+    put:
+      operationId: setBudget
+      tags: [budgets]
+      summary: Set or change a category's monthly limit
+      description: |
+        Gives one of the user's expense categories a limit from the current month (Europe/Lisbon) on,
+        until it is changed or removed. Earlier months keep the limit they had, or none. A second
+        change in the same month replaces the first.
+
+        From then on, when an expense takes the category's spending in the month in progress to 80% or
+        100% of its limit, the devices the user turned notifications on for get an alert
+        (`POST /v1/notifications/devices`), once per threshold each month, also when the limit changes
+        in between. Setting a limit already reached sends nothing by itself: the next change in the
+        category's spending does.
+
+        It moves no money and a retry leaves the same limit, so it takes no `Idempotency-Key`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetLimit'
+      responses:
+        '200':
+          description: The budget as it is in the current month.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Budget'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/CategoryNotFound'
+        '422':
+          $ref: '#/components/responses/BudgetRefused'
+    delete:
+      operationId: removeBudget
+      tags: [budgets]
+      summary: Remove a category's monthly limit
+      description: |
+        Leaves the category without a limit from the current month (Europe/Lisbon) on; earlier months
+        keep the one they had. A category without a limit stays without one and answers the same, so a
+        retry is safe and it takes no `Idempotency-Key`.
+      responses:
+        '204':
+          description: The category has no limit from the current month on.
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/CategoryNotFound'
   /v1/imports:
     post:
       operationId: createImport
@@ -2120,6 +2210,14 @@ components:
       in: path
       required: true
       description: The rule's id, the `origin.sourceId` of the transactions it recorded.
+      schema:
+        type: string
+        format: uuid
+    BudgetCategoryId:
+      name: categoryId
+      in: path
+      required: true
+      description: The id of the category the budget is for. A category has one budget at most.
       schema:
         type: string
         format: uuid
@@ -2698,6 +2796,23 @@ components:
             status: 404
             detail: There is no recurring rule with this id.
             code: recurring_rule_not_found
+    BudgetRefused:
+      description: |
+        The request is well formed, but the category cannot have this limit. `code` says why:
+
+        - `category_kind_mismatch`: it is an income category, and only expense categories have
+          budgets.
+        - `category_archived`: an archived category gets no new limit. The one it has can be removed.
+        - `currency_mismatch`: the limit is not in the category's currency.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            title: Unprocessable Content
+            status: 422
+            detail: Category 0193f6a2-6b1e-7c4d-9a2f-3e5d7c9b1a20 is archived.
+            code: category_archived
     ImportFileTooLarge:
       description: |
         `import_file_too_large`: the file is above 1 MB (1,048,576 bytes). The server stops reading
@@ -5101,6 +5216,55 @@ components:
             type: array
             items:
               type: string
+    BudgetLimit:
+      type: object
+      required: [limit]
+      properties:
+        limit:
+          $ref: '#/components/schemas/PositiveMoney'
+          description: The most the user means to spend in the category in a calendar month.
+    Budget:
+      type: object
+      required: [categoryId, icon, limit, spent, left]
+      description: |
+        An expense category's budget in one month. The category has either a `key`, which the app
+        shows in the person's language, or a `name`, which it shows as it is, and `icon` next to it,
+        as a `Category` does.
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+        key:
+          $ref: '#/components/schemas/CategoryKey'
+          description: As `Category.key`.
+        name:
+          type: string
+          description: As `Category.name`.
+          example: Pilates classes
+        icon:
+          $ref: '#/components/schemas/CategoryIcon'
+          description: As `Category.icon`.
+        limit:
+          $ref: '#/components/schemas/PositiveMoney'
+          description: The month's limit.
+        spent:
+          $ref: '#/components/schemas/Money'
+          description: What was spent in the category in the month, zero or more.
+        left:
+          $ref: '#/components/schemas/Money'
+          description: What is left of the limit, `limit` minus `spent`. Below zero once it went over.
+    BudgetList:
+      type: object
+      required: [month, items]
+      properties:
+        month:
+          type: string
+          description: The calendar month the budgets are of, `YYYY-MM`.
+          example: '2026-12'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Budget'
     NotificationKey:
       type: object
       required: [publicKey]

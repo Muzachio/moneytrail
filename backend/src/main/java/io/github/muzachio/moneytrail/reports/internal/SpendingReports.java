@@ -1,7 +1,11 @@
 package io.github.muzachio.moneytrail.reports.internal;
 
+import static java.util.stream.Collectors.toMap;
+
 import io.github.muzachio.moneytrail.personal.PersonalLedgerQueries;
+import io.github.muzachio.moneytrail.reports.SpendingQueries;
 import io.github.muzachio.moneytrail.shared.Money;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -17,7 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 @Transactional(readOnly = true)
-class SpendingReports {
+class SpendingReports implements SpendingQueries {
 
     private final PersonalLedgerQueries personalLedgers;
     private final CategorySums categorySums;
@@ -44,6 +48,18 @@ class SpendingReports {
                 .map(ledgerId -> categorySums.byMonth(ledgerId, period))
                 .orElseGet(List::of);
         return SpendingByMonth.of(period, sums, zero());
+    }
+
+    /** The same category sums as the reports, so a budget's figure is always the report's (ADR-0020). */
+    @Override
+    public Map<UUID, Money> spendingByCategory(UUID userId, YearMonth month) {
+        ReportPeriod period = new ReportPeriod(month.atDay(1), month.atEndOfMonth());
+        return personalLedgers
+                .ledgerOf(userId)
+                .map(ledgerId -> categorySums.byMonth(ledgerId, period).stream()
+                        .filter(sum -> sum.kind() == CategorySum.Kind.EXPENSE)
+                        .collect(toMap(CategorySum::categoryId, CategorySum::amount)))
+                .orElseGet(Map::of);
     }
 
     /** The same category sums as the other reports, so its income and spending are theirs. */
