@@ -21,6 +21,7 @@ describe('PrivacyPage', () => {
     for (const title of [
       'What is stored',
       'Receipts you scan',
+      'Bank statements you import',
       'Notifications',
       'Where',
       'Who can see it',
@@ -64,6 +65,16 @@ describe('PrivacyPage', () => {
       screen.getByText(/read on your device and never uploaded/),
     ).toBeInTheDocument()
     expect(screen.getByText(/remembered for you alone/)).toBeInTheDocument()
+    // How long a statement's file is kept, and what stays after it (#148, ADR-0021).
+    expect(
+      screen.getByText(
+        'The statement file is deleted as soon as you import or discard it, and after 7 days at most.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/The file's name, .* never leaves your device/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/a fingerprint of each row/)).toBeInTheDocument()
     // What is kept about a device, who delivers an alert and what it says (#143, ADR-0022).
     expect(
       screen.getByText(
@@ -108,6 +119,11 @@ describe('PrivacyPage', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(/guarda o NIF da loja, o tipo, o número/),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'O ficheiro do extrato é apagado assim que o importas ou descartas, e ao fim de 7 dias no máximo.',
+      ),
     ).toBeInTheDocument()
     expect(
       screen.getByRole('heading', { level: 2, name: 'Notificações' }),

@@ -105,6 +105,12 @@
       "yourTaxId": "Your own tax ID (NIF) and country, when the receipt has them, are removed on your phone or computer before the code is sent. They never reach MoneyTrail.",
       "camera": "What the camera sees, or a photo you pick, is read on your device and never uploaded: only the code's text is sent.",
       "shops": "The name and category you give a shop are remembered for you alone, to fill in your next receipt from it. Nobody else sees them, and no outside service is asked about the shop."
+    },
+    "statements": {
+      "title": "Bank statements you import",
+      "deleted": "The statement file is deleted as soon as you import or discard it, and after 7 days at most.",
+      "name": "The file's name, which often has the account holder's name in it, never leaves your device.",
+      "kept": "What stays are the transactions you import, the meaning you gave to the columns, the category you chose for each description, and a fingerprint of each row, to skip it if it comes in another file."
     }
   },
   "summary": {
@@ -228,7 +234,14 @@
     "mirrorCurrencyMismatch": "This group is in another currency than your accounts, so it cannot be recorded in them.",
     "receiptAlreadyRecorded": "This receipt is already recorded. To record it again, reverse that transaction first.",
     "receiptRefused": "This is not a receipt MoneyTrail can record.",
-    "invalidPeriod": "These dates do not fit. Check them and try again."
+    "invalidPeriod": "These dates do not fit. Check them and try again.",
+    "importFileTooLarge": "This file is larger than 1 MB. Export a shorter period from your bank.",
+    "importFileUnreadable": "This is not a CSV file MoneyTrail can read. Export the statement from your bank as CSV, not as a spreadsheet or PDF.",
+    "importHeaderMissing": "This file has no line with the column names above its rows, so MoneyTrail cannot tell the columns apart.",
+    "importFileEmpty": "This file has no rows to import.",
+    "importTooManyRows": "This file has more than 5,000 rows. Export a shorter period from your bank.",
+    "importNotFound": "This statement was already discarded or deleted. Upload the file again.",
+    "importAlreadyConfirmed": "This statement was already confirmed, so it can no longer change."
   },
   "rowMenu": {
     "label": "More actions for {{name}}",
@@ -622,6 +635,7 @@
     "fromGroup": "Group",
     "fromReceipt": "From a receipt",
     "fromRule": "From a recurring rule",
+    "fromImport": "Imported from a statement",
     "tabs": {
       "label": "Transactions",
       "all": "All transactions",
@@ -1300,6 +1314,174 @@
       "open": "Open the rule",
       "loading": "Loading the rule…",
       "loadFailed": "Could not load the rule."
+    }
+  },
+  "imports": {
+    "action": "Import statement",
+    "title": "Import a statement",
+    "lead": "Bring your bank's transactions into one of your accounts.",
+    "leadInto": "Bring your bank's transactions into {{account}}.",
+    "loading": "Loading the statement…",
+    "loadFailed": "Could not load the statement.",
+    "steps": {
+      "label": "Steps",
+      "file": "File",
+      "columns": "Columns",
+      "review": "Review",
+      "done": "Done"
+    },
+    "continue": "Continue",
+    "back": "Back",
+    "discard": "Discard the file",
+    "discardFailed": "Could not discard the file.",
+    "chooseAnother": "Choose another file",
+    "rows_one": "{{count}} row",
+    "rows_other": "{{count}} rows",
+    "noAccounts": {
+      "title": "Add an account first",
+      "text": "A statement is imported into one of your accounts, and you have none that can take it."
+    },
+    "gone": {
+      "title": "This statement is no longer here",
+      "text": "It was discarded, or deleted because nobody confirmed it within 7 days. Nothing was recorded from it."
+    },
+    "file": {
+      "into": "Into account",
+      "drop": "Drop the CSV file from your bank here",
+      "choose": "or choose a file",
+      "limits": "Up to 1 MB and 5,000 rows",
+      "reading": "Reading the file…",
+      "noFile": "No statement at hand?",
+      "example": "Use an example"
+    },
+    "happens": {
+      "title": "What happens to the file",
+      "read": "It is read at once, so you can check the columns and every row before anything is recorded.",
+      "deleted": "It is deleted once you import or discard it, and after 7 days at most.",
+      "demo": "In the demo it is read on this device and sent nowhere.",
+      "nextMonth": "Import next month's file too: rows you already imported are skipped."
+    },
+    "separators": {
+      "SEMICOLON": "columns split by semicolons",
+      "COMMA": "columns split by commas",
+      "TAB": "columns split by tabs"
+    },
+    "encodings": {
+      "UTF_8": "UTF-8",
+      "WINDOWS_1252": "Windows-1252"
+    },
+    "columns": {
+      "title": "What each column holds",
+      "lead": "Say it once: MoneyTrail remembers it for this account, so next month's file from the same bank goes straight to the review.",
+      "file": "Your statement",
+      "readAs": "{{rows}} · {{separator}} · {{encoding}}",
+      "firstRows": "The file's first rows",
+      "unnamed": "Column {{number}}",
+      "holds": "What the column {{name}} holds",
+      "ignore": "Ignore",
+      "roles": {
+        "date": "Date",
+        "description": "Description",
+        "amount": "Amount",
+        "debit": "Money out",
+        "credit": "Money in",
+        "category": "Category"
+      },
+      "dates": "Dates look like",
+      "amounts": "Amounts look like",
+      "moneyOut": "Money out is",
+      "incomplete": "Choose the date, the description and the amount, in one column or in two (money out and money in), to see how the rows will be read.",
+      "preview": "How the first rows will be read",
+      "unreadable_one": "{{count}} of {{rows}} cannot be read this way.",
+      "unreadable_other": "{{count}} of {{rows}} cannot be read this way.",
+      "failed": "Could not read the file this way."
+    },
+    "dateFormats": {
+      "DAY_MONTH_YEAR": "Day-month-year · 25-11-2026",
+      "MONTH_DAY_YEAR": "Month-day-year · 11-25-2026",
+      "YEAR_MONTH_DAY": "Year-month-day · 2026-11-25"
+    },
+    "decimalSeparators": {
+      "COMMA": "Decimal comma · 1.874,99",
+      "POINT": "Decimal point · 1,874.99"
+    },
+    "signs": {
+      "MINUS": "What has a minus sign · −12.50",
+      "PLUS": "What has no sign · 12.50"
+    },
+    "unreadable": {
+      "title": "Rows that cannot be read",
+      "row": "Line {{line}}:",
+      "problems": {
+        "COLUMNS": "it does not have one value for each column, as a total at the end does.",
+        "DATE": "its date is missing or written another way.",
+        "DESCRIPTION": "it has no description.",
+        "AMOUNT": "its amount is missing or written another way.",
+        "ZERO_AMOUNT": "its amount is zero."
+      }
+    },
+    "review": {
+      "title": "Check the rows",
+      "lead": "Categories come from what you chose before for the same description; a row without one gets Other. Rows that look like a transaction already in this account are left out unless you tick them.",
+      "failed": "Nothing was recorded, because line {{line}} was refused. Correct it and import again.",
+      "toImport": "{{count}} to import",
+      "importedBefore_one": "{{count}} imported before, skipped",
+      "importedBefore_other": "{{count}} imported before, skipped",
+      "importedBeforeTitle": "Imported before ({{count}})",
+      "alike_one": "{{count}} looks like one you have",
+      "alike_other": "{{count}} look like ones you have",
+      "unreadable": "{{count}} cannot be read",
+      "nothing": "There is nothing new to import in this file.",
+      "list": "Rows to import",
+      "columns": {
+        "date": "Date",
+        "description": "Description",
+        "type": "Type",
+        "target": "Category or account",
+        "amount": "Amount"
+      },
+      "include": "Import {{description}}",
+      "typeOf": "Type of {{description}}",
+      "targetOf": "Category or account of {{description}}",
+      "to": "To {{name}}",
+      "from": "From {{name}}",
+      "looksLike": {
+        "BY_HAND": "Looks like {{description}}, {{amount}} on {{date}}, which you added by hand.",
+        "RECEIPT": "Looks like {{description}}, {{amount}} on {{date}}, from a receipt.",
+        "RECURRING_RULE": "Looks like {{description}}, {{amount}} on {{date}}, recorded by its recurring rule.",
+        "IMPORT": "Looks like {{description}}, {{amount}} on {{date}}, from another statement."
+      },
+      "showing": "Showing {{shown}} of {{count}} rows",
+      "showMore": "Show more",
+      "import_one": "Import {{count}} transaction",
+      "import_other": "Import {{count}} transactions"
+    },
+    "recording": {
+      "title": "Recording the transactions…",
+      "text": "This takes a few seconds. You can leave this page: the import finishes on its own, all of it or none of it."
+    },
+    "done": {
+      "title_one": "{{count}} transaction imported into {{account}}",
+      "title_other": "{{count}} transactions imported into {{account}}",
+      "recorded": "Recorded",
+      "importedBefore": "Imported before",
+      "leftOut": "Left out by you",
+      "unreadable": "Refused, not readable",
+      "text": "The file was deleted. Each imported transaction says it came from this import.",
+      "another": "Import another file",
+      "see": "See the transactions"
+    },
+    "origin": {
+      "title": "Imported from a statement",
+      "into": "Statement of",
+      "importedOn": "Imported",
+      "together": "Together with",
+      "transactions_one": "{{count}} transaction in all",
+      "transactions_other": "{{count}} transactions in all",
+      "note": "The file itself was deleted after the import.",
+      "open": "See that import",
+      "loading": "Loading the import…",
+      "loadFailed": "Could not load the import."
     }
   }
 }

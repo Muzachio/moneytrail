@@ -1,6 +1,7 @@
-import { Archive, EllipsisVertical, Pencil } from 'lucide-react'
+import { Archive, EllipsisVertical, FileUp, Pencil } from 'lucide-react'
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -11,12 +12,13 @@ import {
 
 /**
  * The "⋮" menu at the end of an account's or a category's row, with Rename and Archive as in the
- * design canvas.
+ * design canvas, and an account's import.
  */
 export function RowMenu({
   label,
   renameLabel,
   archiveHint,
+  importLink,
   onRename,
   onArchive,
 }: {
@@ -25,6 +27,8 @@ export function RowMenu({
   /** The first item's text, "Rename" unless the dialog it opens changes more than the name. */
   renameLabel?: string
   archiveHint: string
+  /** Where a bank's statement is imported into the row's account. */
+  importLink?: string
   /** Gets the menu's button, for the rename dialog to give focus back to when it closes. */
   onRename: (menuButton: HTMLElement | null) => void
   /** Left out for a row that is not archived here, such as a group's account (#94). */
@@ -52,6 +56,14 @@ export function RowMenu({
           <Pencil aria-hidden />
           {renameLabel ?? t('rowMenu.rename')}
         </DropdownMenuItem>
+        {importLink !== undefined && (
+          <DropdownMenuItem asChild>
+            <Link to={importLink}>
+              <FileUp aria-hidden />
+              {t('imports.action')}
+            </Link>
+          </DropdownMenuItem>
+        )}
         {onArchive && (
           <DropdownMenuItem onSelect={onArchive} className="items-start">
             <Archive aria-hidden className="mt-0.5" />

@@ -24,6 +24,14 @@ const sections = [
     ],
   },
   {
+    title: 'privacy.statements.title',
+    points: [
+      'privacy.statements.deleted',
+      'privacy.statements.name',
+      'privacy.statements.kept',
+    ],
+  },
+  {
     title: 'privacy.notifications.title',
     points: [
       'privacy.notifications.kept',

@@ -31,11 +31,10 @@ export function openDemo() {
 
   const inMemory: Middleware = {
     async onRequest({ request, schemaPath, params }) {
-      const body = await request.clone().text()
       return response(
         memory.request(request.method as Method, schemaPath, {
           params: params as RequestInit['params'],
-          body: body === '' ? undefined : JSON.parse(body),
+          body: await bodyOf(request.clone()),
         }),
       )
     },
@@ -65,6 +64,15 @@ export function openDemo() {
       router.dispose()
     },
   }
+}
+
+/** What was sent: a statement's bytes, whatever their encoding, or else JSON. */
+async function bodyOf(request: Request): Promise<unknown> {
+  if (request.headers.get('Content-Type') === 'text/csv') {
+    return new Uint8Array(await request.arrayBuffer())
+  }
+  const text = await request.text()
+  return text === '' ? undefined : JSON.parse(text)
 }
 
 /** The answer as it would come from the network. */

@@ -37,8 +37,15 @@ function fetched({ status, data, code }: FakeAnswer) {
 export function mockApi(seed?: Parameters<typeof inMemoryApi>[0]) {
   const { request, ...state } = inMemoryApi(seed)
   const answering = (method: Method) =>
-    (async (path: string, init?: RequestInit) =>
-      fetched(request(method, path, init))) as never
+    (async (path: string, init?: RequestInit) => {
+      // A file goes as its bytes, as the network would send it.
+      const file = init?.body instanceof Blob ? init.body : undefined
+      const sent =
+        file === undefined
+          ? init
+          : { ...init, body: new Uint8Array(await file.arrayBuffer()) }
+      return fetched(request(method, path, sent))
+    }) as never
 
   return {
     get: vi.spyOn(api, 'GET').mockImplementation(answering('GET')),

@@ -58,7 +58,7 @@ export default defineConfig({
         // financial data) always go to the network as if it were not there.
         globPatterns: ['**/*.{js,css,html,woff2,svg,png,ico}'],
         // The demo's code and data stay out (ADR-0023): nobody who uses the app needs them.
-        globIgnores: ['**/openDemo-*.js'],
+        globIgnores: ['**/openDemo-*.js', '**/exampleStatement-*.js'],
         // What the service worker does with a push notification (public/push-sw.js).
         importScripts: ['push-sw.js'],
         // Opening any page of the app, also offline, gets index.html and the router takes over…
