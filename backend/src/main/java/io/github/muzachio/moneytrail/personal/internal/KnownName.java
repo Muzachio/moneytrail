@@ -14,8 +14,9 @@ import java.util.Optional;
  * <p>A category with one of these names keeps the key in {@code category_keys} and the English name
  * in the account's name, so the ledger's rule against repeated names (V8) compares known names in
  * one language: "Alimentação" and "Food" are the same name. The app shows them from its own
- * translations; the backend writes them only into files, such as the CSV export (#146), and
- * KnownNameTranslationsTests keeps both names equal to the app's translations and to V12's list.
+ * translations; the backend writes them only where it writes the whole text, the CSV export (#146)
+ * and the notifications of budgets (#144), and KnownNameTranslationsTests keeps both names equal to
+ * the app's translations and to V12's list.
  */
 enum KnownName {
     HOUSING(EXPENSE, "housing", "Housing", "Casa"),

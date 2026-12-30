@@ -10,7 +10,7 @@ import java.util.UUID;
 /**
  * What the modules that show a user's personal ledger, such as {@code reports}, or prefill a
  * transaction for it, such as {@code invoices}, or compare a file with it, such as {@code imports},
- * may read about it.
+ * or limit what its categories take, such as {@code budgets}, may read about it.
  * Nothing here writes: unlike the personal endpoints, it never opens a missing ledger, so a user who
  * has none yet (a session from before #42) simply has nothing in it.
  */
@@ -27,6 +27,12 @@ public interface PersonalLedgerQueries {
      * {@code key} and {@code name} that the categories endpoint sends.
      */
     Map<UUID, CategoryLabel> categoryLabels(UUID ledgerId);
+
+    /**
+     * What a category of a personal ledger is called, archived or not, for a text the backend writes
+     * itself, such as a notification: the app translates a {@link CategoryLabel} on its own.
+     */
+    Optional<TranslatedName> categoryName(UUID ledgerId, UUID categoryId);
 
     /**
      * What each of the user's accounts in a personal ledger is for, archived ones included, by id.

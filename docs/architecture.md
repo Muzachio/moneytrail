@@ -382,8 +382,8 @@ split, so a payment between members adds nothing; a reversed version is left out
 has no split, so an edited expense counts only its correction. The group's ledger and currency
 come from `groups` (`GroupMembership.ledger`), for a member only.
 
-A budget's spending is the same sum as the spending report's, for one category and month:
-`reports` offers it as a public query, which `budgets` calls
+A budget's spending is the same sum as the spending report's: `reports` offers what each expense
+category took in a calendar month as a public query (`SpendingQueries`), which `budgets` calls
 ([ADR-0020](adr/0020-budgets-and-alerts.md)), so no other module reads the ledger's tables.
 
 ### Automation
@@ -428,8 +428,10 @@ for one expense category from a month on, kept as one row per change, so earlier
 limit they had. An outbox listener on `TransactionRecorded` and `TransactionReversed` reads the
 category's spending in the month again and, at 80% and 100% of the limit, asks `notifications` for
 one alert per budget, month and threshold; `budget_alerts` records each one, so a repeated or late
-event sends nothing. Only the month in progress alerts. The alert names the category, the month and
-the threshold, never an amount.
+event sends nothing. An expense that passes both thresholds at once records both and sends only the
+100%. Only the month in progress alerts, and what is not an expense, or is older than last month, is
+not stored in the outbox, so an imported statement of past years adds no publication per row. The
+alert names the category, the month and the threshold, never an amount.
 
 **Notifications** (`notifications`, [ADR-0022](adr/0022-push-notifications.md)). A person turns
 notifications on for the device in their hand: the app sends the address and the keys its browser

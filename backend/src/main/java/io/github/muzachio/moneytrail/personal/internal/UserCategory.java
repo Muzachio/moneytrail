@@ -2,7 +2,9 @@ package io.github.muzachio.moneytrail.personal.internal;
 
 import io.github.muzachio.moneytrail.ledger.Account;
 import io.github.muzachio.moneytrail.ledger.AccountKind;
+import io.github.muzachio.moneytrail.personal.TranslatedName;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -47,5 +49,13 @@ record UserCategory(
 
     boolean isDefault() {
         return defaultCategory != null;
+    }
+
+    TranslatedName translatedName() {
+        if (key != null) {
+            return new TranslatedName(key.english(), key.portuguese());
+        }
+        String typed = Objects.requireNonNull(name);
+        return new TranslatedName(typed, typed);
     }
 }
