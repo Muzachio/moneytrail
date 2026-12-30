@@ -23,6 +23,8 @@ import type {
 } from '@/api/transactions'
 import type { GroupMirrorSettings } from '@/api/groupMirror'
 import type { Profile } from '@/api/groups'
+import { apiToday, monthOf } from '@/lib/dates'
+import type { Money } from '@/lib/money'
 import type {
   TestExpense,
   TestGroupCategory,
@@ -35,6 +37,7 @@ import {
   type TestGroup,
   type TestInvite,
 } from './fakeGroups'
+import { fakeBudgets, type TestBudget } from './fakeBudgets'
 import { transactionsCsv } from './fakeExport'
 import { fakeImports } from './fakeImports'
 import { fakeMirrors } from './fakeMirrors'
@@ -149,7 +152,7 @@ function problem(status: number, code: string): FakeAnswer {
 export type RequestInit = {
   params?: {
     path?: {
-      id: string
+      id?: string
       inviteId?: string
       expenseId?: string
       settlementId?: string
@@ -165,8 +168,8 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /**
  * The API in memory: the health check, `/v1/me` with `user` (401 when it is null), and the
- * accounts, categories, transactions, reports, receipts, recurring rules, statement imports and
- * groups of that user.
+ * accounts, categories, transactions, reports, budgets, receipts, recurring rules, statement imports
+ * and groups of that user.
  * What is recorded, edited or reversed shows everywhere it does with the real API: in the lists and
  * reports, the accounts' balances, a group's balances and activity, and the person's share of a
  * group in their own transactions. The money-moving requests need an Idempotency-Key and replay
@@ -192,6 +195,7 @@ export function inMemoryApi({
   receipts = [],
   recurringRules = [],
   imports = [],
+  budgets = [],
 }: {
   user?: CurrentUser | null
   accounts?: Account[]
@@ -214,6 +218,8 @@ export function inMemoryApi({
   recurringRules?: TestRule[]
   /** Statements imported already, each with its transactions among `transactions`. */
   imports?: StatementImport[]
+  /** Monthly limits set already, each from a month on. */
+  budgets?: TestBudget[]
 } = {}) {
   const state = {
     accounts: accounts.map((account) => ({ ...account })),
@@ -258,6 +264,7 @@ export function inMemoryApi({
     imports,
     testId,
   )
+  const budgetsFake = fakeBudgets(ledger, state.categories, budgets)
   const keys = new Map<string, { request: string; answer: FakeAnswer }>()
   /** Runs `handle` once per Idempotency-Key, as the API's idempotency flow does. */
   const idempotent = (
@@ -302,6 +309,12 @@ export function inMemoryApi({
         return refusing(() => ok(ledger.report(init?.params?.query ?? {})))
       case '/v1/reports/income-allocation':
         return refusing(() => ok(ledger.allocation(init?.params?.query ?? {})))
+      case '/v1/budgets':
+        return ok(
+          budgetsFake.list(
+            String(init?.params?.query?.month ?? monthOf(apiToday())),
+          ),
+        )
       case '/v1/transactions/{id}':
         return refusing(() => ok(ledger.detail(init?.params?.path?.id ?? '')))
       case '/v1/transactions/export':
@@ -539,6 +552,13 @@ export function inMemoryApi({
         ),
       )
     }
+    // It moves no money, so it takes no Idempotency-Key.
+    if (path === '/v1/budgets/{categoryId}') {
+      const { limit } = init.body as { limit: Money }
+      return refusing(() =>
+        ok(budgetsFake.set(init.params?.path?.categoryId ?? '', limit)),
+      )
+    }
     throw new Error(`Unexpected PUT ${path}`)
   }
 
@@ -551,6 +571,12 @@ export function inMemoryApi({
     if (path === '/v1/imports/{id}') {
       return refusing(() => {
         importsFake.discard(init.params?.path?.id ?? '')
+        return { status: 204 }
+      })
+    }
+    if (path === '/v1/budgets/{categoryId}') {
+      return refusing(() => {
+        budgetsFake.remove(init.params?.path?.categoryId ?? '')
         return { status: 204 }
       })
     }
@@ -583,6 +609,7 @@ export function inMemoryApi({
     recurringRules: recurringFake.rules,
     merchants: receiptsFake.merchants,
     imports: importsFake.imports,
+    budgets: budgetsFake.limits,
     /** Records a receipt as another device would, without a request from the page. */
     recordReceipt: receiptsFake.create,
   }

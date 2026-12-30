@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import type { ScannedReceipt } from '@/api/invoices'
+import { useDeviceNotifications } from '@/api/notifications'
 import { useCurrentUser } from '@/api/session'
 import { AccountMenu } from '@/components/AccountMenu'
 import { ApiStatus } from '@/components/ApiStatus'
@@ -27,6 +28,7 @@ const navItems = [
   { to: '/', label: 'nav.summary', end: true },
   { to: '/accounts', label: 'nav.accounts', end: false },
   { to: '/transactions', label: 'nav.transactions', end: false },
+  { to: '/budgets', label: 'nav.budgets', end: false },
   { to: '/groups', label: 'nav.groups', end: false },
 ] as const
 
@@ -35,6 +37,8 @@ export function AppLayout() {
   const demo = useDemo()
   const location = useLocation()
   const currentUser = useCurrentUser()
+  // Whatever page the app opens at, a device with notifications on is registered again.
+  useDeviceNotifications({ enabled: !demo && Boolean(currentUser.data) })
   // On a phone the navigation and the new-transaction button move to the bottom tabs, as in the
   // design canvas; the header keeps the name, the API's status and the account menu.
   const wide = useWideScreen()

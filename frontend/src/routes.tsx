@@ -1,6 +1,7 @@
 import type { RouteObject } from 'react-router'
 import { AppLayout } from '@/components/AppLayout'
 import { AccountsPage } from '@/pages/AccountsPage'
+import { BudgetsPage } from '@/pages/BudgetsPage'
 import { GroupExpenseSheet } from '@/pages/GroupExpenseSheet'
 import { GroupPage } from '@/pages/GroupPage'
 import { GroupPaymentSheet } from '@/pages/GroupPaymentSheet'
@@ -36,6 +37,8 @@ export const appRoute: RouteObject = {
     },
     // The Transactions page's Recurring tab (#142), which a transaction's id never matches.
     { path: 'transactions/recurring', element: <RecurringPage /> },
+    // Also the address a budget alert opens (ADR-0022), which the API sends with it.
+    { path: 'budgets', element: <BudgetsPage /> },
     { path: 'groups', element: <GroupsPage /> },
     {
       path: 'groups/:id',

@@ -7,6 +7,7 @@ import {
   type Method,
   type RequestInit,
 } from '@/demo/api/inMemoryApi'
+import { fakeDevices } from './push'
 
 export {
   defaultCategories,
@@ -29,13 +30,15 @@ function fetched({ status, data, code }: FakeAnswer) {
 }
 
 /**
- * Puts the in-memory API (`inMemoryApi`) behind the app's API client, with the data a test gives it.
+ * Puts the in-memory API (`inMemoryApi`) behind the app's API client, with the data a test gives it,
+ * and the devices that get notifications, which only the tests have.
  *
  * Returns the spies, to check what was sent or to make one call fail with `mockImplementationOnce`,
  * and the in-memory API's state.
  */
 export function mockApi(seed?: Parameters<typeof inMemoryApi>[0]) {
   const { request, ...state } = inMemoryApi(seed)
+  const notifications = fakeDevices()
   const answering = (method: Method) =>
     (async (path: string, init?: RequestInit) => {
       // A file goes as its bytes, as the network would send it.
@@ -44,7 +47,9 @@ export function mockApi(seed?: Parameters<typeof inMemoryApi>[0]) {
         file === undefined
           ? init
           : { ...init, body: new Uint8Array(await file.arrayBuffer()) }
-      return fetched(request(method, path, sent))
+      return fetched(
+        notifications.answer(method, path, sent) ?? request(method, path, sent),
+      )
     }) as never
 
   return {
@@ -54,5 +59,6 @@ export function mockApi(seed?: Parameters<typeof inMemoryApi>[0]) {
     patch: vi.spyOn(api, 'PATCH').mockImplementation(answering('PATCH')),
     remove: vi.spyOn(api, 'DELETE').mockImplementation(answering('DELETE')),
     ...state,
+    notifications: notifications.api,
   }
 }

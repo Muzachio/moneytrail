@@ -8,6 +8,7 @@
     "summary": "Summary",
     "accounts": "Accounts",
     "transactions": "Transactions",
+    "budgets": "Budgets",
     "groups": "Groups"
   },
   "apiStatus": {
@@ -187,6 +188,10 @@
       "netWorth": "Net worth",
       "empty": "No accounts yet."
     },
+    "budgets": {
+      "set": "Set budgets",
+      "none": "Give a category a monthly limit, and see here how much of it is left."
+    },
     "empty": {
       "title": "Nothing to sum up yet",
       "description": "Record what you spend and receive, and this page shows where your money goes: by category, month by month, and in each account.",
@@ -241,7 +246,8 @@
     "importFileEmpty": "This file has no rows to import.",
     "importTooManyRows": "This file has more than 5,000 rows. Export a shorter period from your bank.",
     "importNotFound": "This statement was already discarded or deleted. Upload the file again.",
-    "importAlreadyConfirmed": "This statement was already confirmed, so it can no longer change."
+    "importAlreadyConfirmed": "This statement was already confirmed, so it can no longer change.",
+    "pushServiceNotSupported": "MoneyTrail cannot send notifications to this browser. Try another one."
   },
   "rowMenu": {
     "label": "More actions for {{name}}",
@@ -1483,5 +1489,86 @@
       "loading": "Loading the import…",
       "loadFailed": "Could not load the import."
     }
+  },
+  "budgets": {
+    "title": "Budgets",
+    "lead": "How much each category may take in a month.",
+    "loading": "Loading your budgets…",
+    "loadFailed": "Could not load your budgets.",
+    "spentOf": "{{spent}} of {{limit}}",
+    "left": "{{amount}} left",
+    "over": "{{amount}} over",
+    "count": {
+      "over_one": "{{count}} over",
+      "over_other": "{{count}} over",
+      "reached_one": "{{count}} at the limit",
+      "reached_other": "{{count}} at the limit",
+      "near_one": "{{count}} near the limit",
+      "near_other": "{{count}} near the limit"
+    },
+    "level": {
+      "over": "Over budget",
+      "reached": "Limit reached",
+      "near": "Reached 80%"
+    },
+    "total": {
+      "title": "Spent in categories with a budget",
+      "ofLimit": "of {{limit}}",
+      "used": "{{percent}} used",
+      "usedToGo_one": "{{percent}} used, with {{count}} day of {{month}} to go",
+      "usedToGo_other": "{{percent}} used, with {{count}} days of {{month}} to go"
+    },
+    "list": {
+      "title": "By category",
+      "order": "Most used first",
+      "mark": "The mark on each bar is at 80%.",
+      "past": "A past month keeps the limits it had."
+    },
+    "change": "Change the {{name}} budget",
+    "none": {
+      "title": "No budget yet",
+      "spentIn": "Spent in {{month}}",
+      "set": "Set",
+      "setFor": "Set a budget for {{name}}"
+    },
+    "empty": {
+      "title": "No budgets yet",
+      "description": "Set a monthly limit for a category, and this page shows how much of it you have used and what is left.",
+      "past": "No budgets in {{month}}"
+    },
+    "dialog": {
+      "title": "Budget for {{name}}",
+      "limit": "Monthly limit",
+      "from": "From {{month}} on. Earlier months keep the limit they had.",
+      "spent": "Spent on {{name}} in {{month}} so far: {{amount}}",
+      "archived": "This category is archived, so its budget can only be removed. To change it, restore the category first.",
+      "remove": "Remove budget"
+    }
+  },
+  "notifications": {
+    "title": "Notifications on this device",
+    "when": "When a category reaches 80% and 100% of its budget.",
+    "checking": "Checking this device…",
+    "checkFailed": "Could not check the notifications on this device.",
+    "off": "Off on this device.",
+    "on": "On for this device, even with the app closed.",
+    "asking": "If this device asks, allow notifications from MoneyTrail.",
+    "browserFailed": "This browser could not turn notifications on. Check your connection, reload the page and try again.",
+    "unsupported": "This browser has no notifications for apps like this one. Try another browser, up to date, or MoneyTrail on your phone.",
+    "install": {
+      "why": "An iPhone or iPad only gives notifications to apps on the Home Screen, from iOS 16.4 on. To add MoneyTrail there:",
+      "then": "Then open it from the Home Screen, sign in and turn notifications on there."
+    },
+    "blocked": {
+      "why": "Notifications from MoneyTrail are blocked on this device. To allow them again:",
+      "ios": "Open the Settings app, choose Notifications, then MoneyTrail, and turn on Allow Notifications.",
+      "installed": "Open the settings of the MoneyTrail app on this device, choose Notifications and allow them.",
+      "browser": "Open the site settings, from the icon beside the page’s address, and allow notifications. In Safari on a Mac, they are in Settings, Websites, Notifications."
+    },
+    "example": {
+      "title": "What an alert looks like",
+      "text": "Reached 80% of its budget for {{month}}."
+    },
+    "delivery": "An alert never says an amount: it may show on a locked screen."
   }
 }

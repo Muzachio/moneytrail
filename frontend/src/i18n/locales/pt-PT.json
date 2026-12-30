@@ -8,6 +8,7 @@
     "summary": "Resumo",
     "accounts": "Contas",
     "transactions": "Movimentos",
+    "budgets": "Orçamentos",
     "groups": "Grupos"
   },
   "apiStatus": {
@@ -188,6 +189,10 @@
       "netWorth": "Património líquido",
       "empty": "Ainda não tens contas."
     },
+    "budgets": {
+      "set": "Definir",
+      "none": "Dá um limite mensal a uma categoria e vê aqui quanto resta."
+    },
     "empty": {
       "title": "Ainda não há nada para resumir",
       "description": "Regista o que gastas e recebes, e esta página mostra para onde vai o teu dinheiro: por categoria, mês a mês e em cada conta.",
@@ -242,7 +247,8 @@
     "importFileEmpty": "Este ficheiro não tem linhas para importar.",
     "importTooManyRows": "Este ficheiro tem mais de 5000 linhas. Exporta do teu banco um período mais curto.",
     "importNotFound": "Este extrato já foi descartado ou apagado. Envia o ficheiro outra vez.",
-    "importAlreadyConfirmed": "Este extrato já foi confirmado, por isso já não pode mudar."
+    "importAlreadyConfirmed": "Este extrato já foi confirmado, por isso já não pode mudar.",
+    "pushServiceNotSupported": "O MoneyTrail não consegue enviar notificações para este browser. Experimenta outro."
   },
   "rowMenu": {
     "label": "Mais ações para {{name}}",
@@ -1503,5 +1509,90 @@
       "loading": "A carregar a importação…",
       "loadFailed": "Não foi possível carregar a importação."
     }
+  },
+  "budgets": {
+    "title": "Orçamentos",
+    "lead": "Quanto pode gastar cada categoria num mês.",
+    "loading": "A carregar os teus orçamentos…",
+    "loadFailed": "Não foi possível carregar os teus orçamentos.",
+    "spentOf": "{{spent}} de {{limit}}",
+    "left": "Restam {{amount}}",
+    "over": "{{amount}} a mais",
+    "count": {
+      "over_one": "{{count}} ultrapassado",
+      "over_many": "{{count}} ultrapassados",
+      "over_other": "{{count}} ultrapassados",
+      "reached_one": "{{count}} no limite",
+      "reached_many": "{{count}} no limite",
+      "reached_other": "{{count}} no limite",
+      "near_one": "{{count}} perto do limite",
+      "near_many": "{{count}} perto do limite",
+      "near_other": "{{count}} perto do limite"
+    },
+    "level": {
+      "over": "Ultrapassado",
+      "reached": "Limite atingido",
+      "near": "Chegou aos 80%"
+    },
+    "total": {
+      "title": "Gasto nas categorias com orçamento",
+      "ofLimit": "de {{limit}}",
+      "used": "{{percent}} usado",
+      "usedToGo_one": "{{percent}} usado, com {{count}} dia de {{month}} pela frente",
+      "usedToGo_many": "{{percent}} usado, com {{count}} dias de {{month}} pela frente",
+      "usedToGo_other": "{{percent}} usado, com {{count}} dias de {{month}} pela frente"
+    },
+    "list": {
+      "title": "Por categoria",
+      "order": "As mais usadas primeiro",
+      "mark": "A marca em cada barra está nos 80%.",
+      "past": "Um mês passado mantém os limites que tinha."
+    },
+    "change": "Alterar o orçamento de {{name}}",
+    "none": {
+      "title": "Ainda sem orçamento",
+      "spentIn": "Gasto em {{month}}",
+      "set": "Definir",
+      "setFor": "Definir um orçamento para {{name}}"
+    },
+    "empty": {
+      "title": "Ainda não tens orçamentos",
+      "description": "Define um limite mensal para uma categoria, e esta página mostra quanto já usaste e quanto resta.",
+      "past": "Sem orçamentos em {{month}}"
+    },
+    "dialog": {
+      "title": "Orçamento de {{name}}",
+      "limit": "Limite mensal",
+      "from": "A partir de {{month}}. Os meses anteriores mantêm o limite que tinham.",
+      "spent": "Gasto em {{name}} em {{month}} até agora: {{amount}}",
+      "archived": "Esta categoria está arquivada, por isso o orçamento só pode ser removido. Para o alterares, restaura primeiro a categoria.",
+      "remove": "Remover orçamento"
+    }
+  },
+  "notifications": {
+    "title": "Notificações neste dispositivo",
+    "when": "Quando uma categoria chega a 80% e a 100% do orçamento.",
+    "checking": "A verificar este dispositivo…",
+    "checkFailed": "Não foi possível verificar as notificações neste dispositivo.",
+    "off": "Desligadas neste dispositivo.",
+    "on": "Ligadas neste dispositivo, mesmo com a app fechada.",
+    "asking": "Se este dispositivo perguntar, permite as notificações do MoneyTrail.",
+    "browserFailed": "Este browser não conseguiu ligar as notificações. Verifica a ligação, recarrega a página e tenta novamente.",
+    "unsupported": "Este browser não tem notificações para apps como esta. Experimenta outro browser, atualizado, ou o MoneyTrail no telemóvel.",
+    "install": {
+      "why": "Um iPhone ou iPad só dá notificações às apps do ecrã principal, a partir do iOS 16.4. Para lá pores o MoneyTrail:",
+      "then": "Depois abre-o a partir do ecrã principal, entra na tua conta e liga aí as notificações."
+    },
+    "blocked": {
+      "why": "As notificações do MoneyTrail estão bloqueadas neste dispositivo. Para as voltares a permitir:",
+      "ios": "Abre a app Definições, escolhe Notificações, depois MoneyTrail, e liga «Permitir notificações».",
+      "installed": "Abre as definições da app MoneyTrail neste dispositivo, escolhe Notificações e permite-as.",
+      "browser": "Abre as definições do site, no ícone ao lado do endereço da página, e permite as notificações. No Safari de um Mac, estão em Definições, Sites, Notificações."
+    },
+    "example": {
+      "title": "Como é um alerta",
+      "text": "Chegou a 80% do orçamento de {{month}}."
+    },
+    "delivery": "Um alerta nunca diz valores: pode aparecer com o ecrã bloqueado."
   }
 }

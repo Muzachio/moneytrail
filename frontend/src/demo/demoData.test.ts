@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account } from '@/api/accounts'
+import type { Budget } from '@/api/budgets'
 import type { MemberBalance } from '@/api/groupSettlements'
 import type { TransactionPage } from '@/api/transactions'
+import { budgetLevel } from '@/lib/budgets'
 import { apiToday } from '@/lib/dates'
 import { testUser } from './api/inMemoryApi'
 import { demoApi } from './demoData'
@@ -82,6 +84,19 @@ describe('demoApi', () => {
     expect(
       balances.items.find(({ userId }) => userId === testUser.id)?.balance,
     ).toEqual(group.myBalance)
+  })
+
+  it('ends a month with a budget close to its limit, one at 80% and one over', () => {
+    vi.setSystemTime(new Date('2026-10-31T12:00:00Z'))
+    const api = demoApi('en', '2026-10-31')
+
+    const { items } = answer<{ items: Budget[] }>(api, '/v1/budgets')
+
+    expect(items.map((budget) => [budget.key, budgetLevel(budget)])).toEqual([
+      ['food', 'near'],
+      ['transport', 'near'],
+      ['leisure', 'over'],
+    ])
   })
 
   it('has Ana write in Portuguese too', () => {

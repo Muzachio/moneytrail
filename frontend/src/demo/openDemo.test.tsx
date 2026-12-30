@@ -158,6 +158,29 @@ describe('openDemo', () => {
     ).toBeVisible()
   })
 
+  it('has budgets to change, and nothing about notifications', async () => {
+    openAt('/demo/budgets')
+    const list = await screen.findByRole('region', { name: 'By category' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(screen.queryByText(/notification/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Set a budget for Bills' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Budget for Bills',
+    })
+    fireEvent.change(within(dialog).getByLabelText('Monthly limit'), {
+      target: { value: '100' },
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(within(list).getAllByRole('listitem')).toHaveLength(4),
+    )
+  })
+
   it('starts over in the other language', async () => {
     openAt('/demo/transactions')
     expect((await screen.findAllByText('Groceries')).length).toBeGreaterThan(0)

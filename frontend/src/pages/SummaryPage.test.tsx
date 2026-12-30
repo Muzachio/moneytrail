@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n/i18n'
+import { octoberBudgets } from '@/test/budgets'
 import {
   euros,
   mockApi,
@@ -98,8 +99,8 @@ describe('SummaryPage', () => {
 
   function render(path = '/', seed = data()) {
     const api = mockApi(seed)
-    renderApp(path)
-    return { ...seed, ...api }
+    const { unmount } = renderApp(path)
+    return { ...seed, ...api, unmount }
   }
 
   describe('on a wide screen', () => {
@@ -682,6 +683,99 @@ describe('SummaryPage', () => {
           `Investido3000,00${NBSP}€3000,00${NBSP}€ vieram da poupança`,
         )
       })
+    })
+  })
+
+  describe('the budgets', () => {
+    it('shows each one against its limit on a wide screen, after the totals', async () => {
+      render('/', octoberBudgets())
+
+      const budgets = await screen.findByRole('region', { name: 'Budgets' })
+      expect(budgets).toHaveTextContent('€149.42 of €188.00 · 1 over')
+      expect(items(budgets)).toEqual([
+        'Food€14.42 over, €94.42 of €80.00',
+        'Transport€0.00 left, €40.00 of €40.00',
+        'Leisure€3.00 left, €15.00 of €18.00',
+        'Health€50.00 left, €0.00 of €50.00',
+      ])
+      expect(within(budgets).getByText('€14.42 over')).toHaveClass(
+        'text-over-text',
+      )
+      expect(
+        within(budgets).getByRole('link', { name: 'See all' }),
+      ).toHaveAttribute('href', '/budgets')
+    })
+
+    it('opens the same month on their page from a past one', async () => {
+      render('/?month=2026-09', octoberBudgets())
+
+      expect(
+        within(
+          await screen.findByRole('region', { name: 'Budgets' }),
+        ).getByRole('link', { name: 'See all' }),
+      ).toHaveAttribute('href', '/budgets?month=2026-09')
+    })
+
+    it('follows an expense that is recorded', async () => {
+      render('/', octoberBudgets())
+      await screen.findByRole('region', { name: 'Budgets' })
+
+      fireEvent.click(screen.getByRole('button', { name: 'New transaction' }))
+      const dialog = await screen.findByRole('dialog', {
+        name: 'New transaction',
+      })
+      fireEvent.change(within(dialog).getByLabelText('Amount'), {
+        target: { value: '10' },
+      })
+      fireEvent.change(within(dialog).getByLabelText('Description'), {
+        target: { value: 'Museum' },
+      })
+      fireEvent.click(within(dialog).getByRole('radio', { name: 'Leisure' }))
+      fireEvent.click(
+        within(dialog).getByRole('button', { name: 'Add expense' }),
+      )
+
+      await waitFor(() =>
+        // 139% of its limit, now more than food's 118%.
+        expect(items(region('Budgets'))[0]).toBe(
+          'Leisure€7.00 over, €25.00 of €18.00',
+        ),
+      )
+    })
+
+    it('comes right after what was spent on a phone', async () => {
+      onPhone()
+      render('/', octoberBudgets())
+
+      await screen.findByRole('region', { name: 'Budgets' })
+      expect(
+        screen
+          .getAllByRole('region')
+          .map((card) => within(card).getAllByRole('heading')[0].textContent),
+      ).toEqual(['Spent in October', 'Budgets', 'Top categories', 'Recent'])
+    })
+
+    it('offers to set the first one on a phone, where no tab leads to them', async () => {
+      onPhone()
+      render()
+
+      const offer = await screen.findByRole('region', { name: 'Budgets' })
+      expect(
+        within(offer).getByRole('link', { name: 'Set budgets' }),
+      ).toHaveAttribute('href', '/budgets')
+      expect(screen.getAllByRole('region').at(-1)).toBe(offer)
+    })
+
+    it('says nothing without them on a wide screen, nor for a past month', async () => {
+      const { unmount } = render()
+      await screen.findByRole('region', { name: 'Spending by category' })
+      expect(screen.queryByRole('region', { name: 'Budgets' })).toBeNull()
+      unmount()
+
+      onPhone()
+      render('/?month=2026-09')
+      await screen.findByRole('region', { name: 'Spent in September' })
+      expect(screen.queryByRole('region', { name: 'Budgets' })).toBeNull()
     })
   })
 
